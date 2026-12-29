@@ -16,14 +16,14 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 - `index.html`, `app.js`: pantalla y estado. `render.js`: trazado de rayos. `xr.js`: VR, manos y menú.
 - `volumen.js`: prepara el volumen. El canal G de la textura es una etiqueta por voxel (exterior, cuerpo, aire), pensado para sumar segmentación.
 - `relleno.js`: cierre de huecos óseos, en un trabajador aparte.
-- `segmentos.js`: estructuras y recorrido del drenaje. `botonseg.js`, `segmentador.js`: botón Segmentar.
+- `segmentos.js`: estructuras y recorrido del drenaje. `botonseg.js`, `segmentador.js`, `red3d.js`: botón Segmentar; el último corre las redes en la placa de video (WebGPU).
 - `segmentacion/nucleo.py`: el cálculo, compartido por el botón y `segmentar.py`. `segmentacion/exportar.py`: pasa las redes a `modelos/`.
 - `dicom.js`: lectura de DICOM. `datos/`: estudios de muestra.
 
 Para probarlo en la computadora: `python3 -m http.server` en esta carpeta.
 
 ## Segmentar un estudio propio
-En la computadora, con Google Chrome: se abre la carpeta DICOM y se toca **Segmentar y buscar el drenaje frontal**. El cálculo corre en el navegador, sobre la placa de video; el estudio no se sube. La primera vez descarga unos 190 MB de modelos y programa. El resultado se guarda con **Guardar para el Oculus** y en el casco se abre junto con el estudio.
+En la computadora, con Google Chrome: se abre la carpeta DICOM y se toca **Segmentar y buscar el drenaje frontal**. El cálculo corre en el navegador, sobre la placa de video; el estudio no se sube. La primera vez descarga unos 180 MB de modelos y programa. El resultado se guarda con **Guardar para el Oculus** y en el casco se abre junto con el estudio.
 
 También se puede hacer sin navegador, con Python 3.10 o más nuevo:
 

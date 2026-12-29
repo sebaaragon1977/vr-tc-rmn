@@ -1,38 +1,36 @@
 // Trabajador del botón Segmentar: corre las redes en la placa de video (WebGPU) y el cálculo de segmentacion/nucleo.py
 // con Pyodide. El estudio llega por mensaje y no sale del navegador: lo único que se descarga son los modelos.
+import { placa, Red } from './red3d.js';
 const raiz = new URL('./', import.meta.url).href;
 const decir = (paso, hecho = 0, total = 1) => postMessage({ tipo: 'avance', paso, hecho, total });
 
+self.caches?.delete('visor-modelos-1').catch(() => {});                          // formato anterior
 async function bajar(ruta, avisar) {                                        // los modelos quedan guardados para la próxima vez
-  const url = raiz + ruta; let c = null, r = null; try { c = await caches.open('visor-modelos-1'); r = await c.match(url); } catch {}
+  const url = raiz + ruta; let c = null, r = null; try { c = await caches.open('visor-modelos-2'); r = await c.match(url); } catch {}
   if (!r) {
-    const f = await fetch(url); if (!f.ok) throw new Error('No se pudieron descargar los modelos. Revisá la conexión y probá de nuevo.');
+    const f = await fetch(url + '?v=2'); if (!f.ok) throw new Error('No se pudieron descargar los modelos. Revisá la conexión y probá de nuevo.');
     const l = f.body.getReader(), p = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; p.push(value); n += value.length; avisar?.(n); }
     const b = new Blob(p); try { await c?.put(url, new Response(b)); } catch {} return b.arrayBuffer();
   }
   return r.arrayBuffer();
 }
 
-let ort, motor, sesion = null, actual = '';
+let gpu = null, sesion = null, actual = '';
 async function red(nombre) {
   if (actual === nombre) return sesion;
-  await sesion?.release(); sesion = null; actual = '';
-  const [grafo, pesos, m] = await Promise.all([bajar(`modelos/${nombre}.onnx`), bajar(`modelos/${nombre}.bin`, n => decir('modelo:' + nombre, n, 30.8e6)), bajar(`modelos/${nombre}.json`)]), { bytes, tramos } = JSON.parse(new TextDecoder().decode(m));
-  const f = new Float32Array(bytes / 4); let i = 0, o = 0;                  // de 8 bits por canal a 32 bits
-  for (const [c, n] of tramos) { const s = new Float32Array(pesos, i, c), q = new Int8Array(pesos, i + 4 * c, c * n); for (let a = 0, k = 0; a < c; a++) for (let b = 0; b < n; b++) f[o++] = q[k++] * s[a]; i += 4 * c + c * n; i += -i & 3; }
-  sesion = await ort.InferenceSession.create(new Uint8Array(grafo), { executionProviders: [motor], externalData: [{ path: 'pesos', data: new Uint8Array(f.buffer) }], graphOptimizationLevel: 'all', enableMemPattern: false });
-  actual = nombre; return sesion;
+  sesion?.cerrar(); sesion = null; actual = '';
+  const [pesos, m] = await Promise.all([bajar(`modelos/${nombre}.bin`, n => decir('modelo:' + nombre, n, 30.8e6)), bajar(`modelos/${nombre}.json`)]);
+  sesion = new Red(gpu, pesos, JSON.parse(new TextDecoder().decode(m))); actual = nombre; return sesion;
 }
 
-async function segmentar({ q, dims, matriz, lo, hi, esp, parche, motor: mo }) {
-  motor = mo; decir('preparar');
-  ort = await import('./lib/ort/ort.webgpu.min.mjs'); ort.env.wasm.wasmPaths = raiz + 'lib/ort/'; ort.env.wasm.numThreads = motor === 'wasm' && self.crossOriginIsolated ? 4 : 1; ort.env.logLevel = 'error';
+async function segmentar({ q, dims, matriz, lo, hi, esp, parche }) {
+  decir('preparar'); gpu = await placa(); if (!gpu) throw new Error('Este navegador no puede usar la placa de video. Abrí esta página en Google Chrome, en la computadora.');
   const { loadPyodide } = await import('./lib/pyodide/pyodide.mjs'), py = await loadPyodide({ indexURL: raiz + 'lib/pyodide/' });
   await py.loadPackage(['numpy', 'scipy', 'scikit-image'], { messageCallback() {} });
   py.FS.writeFile('/home/pyodide/nucleo.py', await (await fetch(raiz + 'segmentacion/nucleo.py', { cache: 'no-cache' })).text());
   const correr = async (nombre, p) => {
     const s = await red(nombre), b = p.getBuffer('f32'), x = new Float32Array(b.data), forma = [...b.shape]; b.release(); p.destroy?.();
-    const e = new ort.Tensor('float32', x, [1, 1, ...forma]), r = await s.run({ x: e }), d = await r.y.getData(); r.y.dispose(); return d;
+    return s.evaluar(x, forma);
   };
   py.globals.set('_q', q); py.globals.set('_correr', correr); py.globals.set('_avance', (n, i, t) => decir(n, i, t)); py.globals.set('_d', py.toPy({ dims, matriz, lo, hi, esp, parche }));
   const sal = await py.runPythonAsync(`

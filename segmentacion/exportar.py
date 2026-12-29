@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""Pasa las redes de TotalSegmentator al formato del navegador: grafo ONNX + pesos en 8 bits (uno por canal). Uso: python exportar.py ../modelos red..."""
-import io, json, os, sys
-import numpy as np, onnx, torch
-from onnx import numpy_helper as nh
+"""Pasa las redes de TotalSegmentator al formato que lee red3d.js: pesos en 8 bits (escala por canal) y el resto en 32 bits. Uso: python exportar.py ../modelos red..."""
+import json, os, sys
+import numpy as np
 import nucleo, segmentar
 
-for nombre in sys.argv[2:]:
-    m = segmentar.cargar(nombre).eval(); f = io.BytesIO(); x = torch.zeros(1, 1, 32, 64, 64); ejes = {2: 'z', 3: 'y', 4: 'x'}
-    torch.onnx.export(m, (x,), f, opset_version=17, dynamo=False, input_names=['x'], output_names=['y'], dynamic_axes={'x': ejes, 'y': ejes})
-    g = onnx.load_from_string(f.getvalue()); pesos, tramos, pos = bytearray(), [], 0
-    for t in g.graph.initializer:
-        w = nh.to_array(t)
-        if w.ndim != 5: continue
-        s = np.abs(w).reshape(len(w), -1).max(1).astype('<f4') / 127; s[s == 0] = 1; q = np.round(w / s.reshape(-1, 1, 1, 1, 1)).astype('i1')
-        tramos.append([len(w), int(w[0].size)]); pesos += s.tobytes() + q.tobytes(); pesos += b'\0' * (-len(pesos) % 4)
-        t.ClearField('raw_data'); t.ClearField('float_data'); t.data_location = onnx.TensorProto.EXTERNAL
-        for k, v in dict(location='pesos', offset=pos, length=w.size * 4).items(): e = t.external_data.add(); e.key, e.value = k, str(v)
-        pos += w.size * 4
-    d = os.path.join(sys.argv[1], nombre); open(d + '.onnx', 'wb').write(g.SerializeToString()); open(d + '.bin', 'wb').write(pesos); json.dump(dict(bytes=pos, tramos=tramos), open(d + '.json', 'w'), separators=(',', ':')); print(nombre, len(tramos), len(pesos) / 1e6, 'MB')
+norm = [f'encoder.stages.{e}.0.convs.{c}' for e in range(6) for c in (0, 1)]
+capas = [n + '.conv' for n in norm]
+for j in range(5): capas += [f'decoder.transpconvs.{j}'] + [f'decoder.stages.{j}.convs.{c}.conv' for c in (0, 1)]; norm += [f'decoder.stages.{j}.convs.{c}' for c in (0, 1)]
+capas.append('decoder.seg_layers.4')
+
+if __name__ == '__main__':
+    for nombre in sys.argv[2:]:
+        s = {k: v.numpy().astype('<f4') for k, v in segmentar.cargar(nombre).m.state_dict().items()}; b = bytearray()
+        for n in capas:                                                     # el sesgo de cada convolución normalizada no influye: lo quita la normalización
+            w = s[n + '.weight']; e = np.abs(w).reshape(len(w), -1).max(1) / 127; e[e == 0] = 1; b += e.tobytes() + np.round(w / e.reshape(-1, 1, 1, 1, 1)).astype('i1').tobytes(); b += b'\0' * (-len(b) % 4)
+        for n in norm: b += s[n + '.norm.weight'].tobytes() + s[n + '.norm.bias'].tobytes()
+        for n in capas:
+            if 'convs.' not in n.replace('transpconvs', '') or 'seg' in n: b += s[n + '.bias'].tobytes()
+        d = os.path.join(sys.argv[1], nombre); r = nucleo.REDES[nombre]
+        open(d + '.bin', 'wb').write(b); json.dump(dict(bytes=len(b), clases=r['clases'], total=r['total']), open(d + '.json', 'w'), separators=(',', ':')); print(nombre, len(b) / 1e6, 'MB')
