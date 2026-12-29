@@ -9,7 +9,7 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 - Recorta con una caja de seis lados o con un plano libre, y muestra la imagen original en la cara de corte.
 - En el casco se usa con controles o con las manos. La realidad aumentada se prende y apaga desde el menú, si el casco lo permite.
 - Cierra huecos en el hueso fino hasta el tamaño elegido (0 a 8 mm) y marca en otro color lo rellenado, que es una estimación. Puede tapar orificios reales más chicos que ese tamaño.
-- Muestra estructuras segmentadas (ojos, nervio óptico, carótida interna, maxilar interna, senos, celdas del receso frontal) y el recorrido del drenaje del frontal, en 3D y proyectado sobre la cara de corte (más tenue donde se aleja del corte; naranja si es dudoso). Los senos se ven sólidos o translúcidos.
+- Muestra estructuras segmentadas (ojos, nervio óptico, carótida interna, maxilar interna, senos, celdas del receso frontal) y el recorrido del drenaje del frontal, en 3D y proyectado sobre la cara de corte (más tenue donde se aleja del corte; si es dudoso se avisa en el texto). Los senos se ven sólidos o translúcidos.
 - Abre series DICOM propias: `.zip`, archivos sueltos o carpeta (carpeta solo en computadora). Lee DICOM sin comprimir y JPEG sin pérdida.
 
 ## Archivos

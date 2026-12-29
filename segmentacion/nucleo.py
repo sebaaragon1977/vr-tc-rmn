@@ -121,31 +121,35 @@ def analizar(v, esp, S):
     # ---------- Drenaje del frontal ----------
     L = nd.gaussian_filter(v, .4); dA = nd.distance_transform_edt(L < -500) * esp
     base = 1 + 40 * np.clip((L + 930) / 700, 0, 3) ** 1.5 + 3 / (dA * mm + .5); base[~cab] = 1e4; base[me] = 1e4
+    # Frontal de cada lado. Si su vía es amplia el aire se continúa con la fosa nasal, y si está ocupado no hay aire: ahí vale el contorno de la red
+    Fr = {}
+    for l in (-1, 1):
+        F = np.isin(w, fr[l]); R = (sen == 6) & cab & ((X - mid) * l > 0) & ~np.isin(w, fr[-l]); lab, q = nd.label(R)
+        if q: R = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
+        if (R & ~F).sum() * esp ** 3 > max(300, .5 * F.sum() * esp ** 3): F = F | R
+        Fr[l] = F if F.any() else None
     ylim = int(ye + .4 * (yf - ye)); ruta = {}; receso = {}; usados = set(esf)
     for l in (-1, 1):
         k = LADO[l]; M = (sen == 5) & ((X - mid) * l > 0); lab, q = nd.label(M)
         if q: M = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
         E['maxilar_' + k] = M
-        F = np.isin(w, fr[l])
-        if not len(fr[l]):                                                  # sin aire: se usa el contorno que reconoce la red, si lo hay
-            F = (sen == 6) & cab & ((X - mid) * l > 0); lab, q = nd.label(F)
-            if q: F = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
-            if F.sum() * esp ** 3 < 300: avisos.append(f'Frontal {TEXTO[l]}: no reconocido (ausente o hipoplásico); no se calcula su drenaje.'); continue
-            avisos.append(f'Frontal {TEXTO[l]}: parece ocupado; su contorno y su drenaje son aproximados.')
-        usados |= set(fr[l])
+        F = Fr[l]
+        if F is None: avisos.append(f'Frontal {TEXTO[l]}: no reconocido (ausente o hipoplásico); no se calcula su drenaje.'); continue
+        ocupado = float(np.median(L[F])) > -500; usados |= set(fr[l])
+        if ocupado: avisos.append(f'Frontal {TEXTO[l]}: parece ocupado; su contorno y su drenaje son aproximados.')
         techo = np.argwhere(M)[:, 2].max() if M.any() else int(np.argwhere(nas)[:, 2].max() - 11 * mm); z0 = max(0, int(techo - 17 * mm))
         for sep_min, aire in ((6, -750), (4, -450), (3, 3000)):              # meato medio; si está ocupado o es angosto, afloja el criterio
             meato = nas & (med * l > sep_min) & (Z > z0) & (Z < techo) & (L < aire); meato[:, :ylim] = 0
             if meato.any(): break
         if not meato.any(): avisos.append(f'Lado {TEXTO[l]}: no se ubicó el meato medio.'); continue
         C = base.copy(); C[(sen == 5)] = 1e4; C[nas & (abs(med) < 6)] = 1e4      # la hendidura olfatoria no es la vía
-        C[~F & (med * l < 2.5)] = 1e4; C[:, :ylim] = 1e4; C[np.isin(w, fr[-l])] = 1e4; C[:, :, :z0] = 1e4; C[meato] = np.minimum(C[meato], base[meato])
-        s = np.zeros_like(F); s[np.unravel_index(np.argmax(np.where(F, dA, 0) if len(fr[l]) else nd.distance_transform_edt(F)), F.shape)] = 1
+        C[~F & (med * l < 2.5)] = 1e4; C[:, :ylim] = 1e4; C[Fr[-l] if Fr[-l] is not None else False] = 1e4; C[:, :, :z0] = 1e4; C[meato] = np.minimum(C[meato], base[meato])
+        s = np.zeros_like(F); s[np.unravel_index(np.argmax(nd.distance_transform_edt(F) if ocupado else np.where(F, dA, 0)), F.shape)] = 1
         p = camino(C, s, meato); t = tuple(p.T); peor = float(L[t].max()); costo = float(C[t].max())
         z6 = sen[t] == 6; j = int(np.flatnonzero(z6)[-1]) if z6.any() else len(p) // 4   # sale del frontal
         rad = dA[t]; e = max(2, len(p) - 4); est = j + int(np.argmin(rad[j:e])) if e > j else j
         largo = float(np.linalg.norm(np.diff(suavizar(p[j:]), axis=0), axis=1).sum() * esp)
-        dudoso = costo > 5e3 or peor > -450 or aire > 0 or not len(fr[l])
+        dudoso = costo > 5e3 or peor > -450 or aire > 0 or ocupado
         info['drenaje_' + k] = dict(largo_mm=round(largo, 1), diametro_min_mm=round(float(2 * rad[est]), 1), ocupacion_max=round(peor), dudoso=bool(dudoso))
         if dudoso: avisos.append(f'Drenaje frontal {TEXTO[l]}: no hay aire continuo en todo el recorrido; el trayecto es dudoso.')
         ruta[l] = p; lineas['drenaje_' + k] = suavizar(p); info['drenaje_' + k]['estrecho'] = p[est].tolist()

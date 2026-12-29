@@ -128,10 +128,10 @@ for (const i of ['pos', 'giro', 'inc']) $(i).oninput = () => { plano.visible = t
 $('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje; $('bSolido').onclick = A.acc.solido;
 function armarGrupos() {
   $('grupos').replaceChildren(...seg.grupos.map((g, i) => {
-    const b = document.createElement('button'), c = document.createElement('i'); c.style.background = g.color; b.append(c, g.nombre + (g.estimada ? ' *' : '')); b.onclick = () => A.acc.grupo(i); b.dataset.i = i; return b;
+    const b = document.createElement('button'), c = document.createElement('i'); c.style.background = g.color; b.append(c, g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : '')); b.onclick = () => A.acc.grupo(i); b.dataset.i = i; return b;
   }));
   const n = seg.cab, t = []; if (n) {
-    for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso, en naranja: no hay aire continuo)' : ''}.`); }
+    for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso: no hay aire continuo)' : ''}.`); }
     const falta = ['Celdas anteriores', 'Celdas posteriores', 'Celdas mediales', 'Celdas laterales'].filter(x => !seg.grupos.some(g => g.nombre === x)); if (falta.length) t.push(`No se separaron: ${falta.join(', ').toLowerCase()}.`);
     t.push(...n.avisos);
   }

@@ -36,7 +36,7 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   A.acc.pagina = n => { pagina = n; };
   function elegirPagina() {
     if (deCab !== A.seg.cab) { deCab = A.seg.cab; pagina = 0; SEGUNDA = armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Solo drenaje frontal', () => false, 'soloDrenaje'], [() => 'Senos sólidos', () => A.seg.solido, 'solido'],
-      ...A.seg.grupos.slice(0, 15).map((g, i) => [() => g.nombre + (g.estimada ? ' *' : ''), () => g.ver, 'grupo', undefined, i, g.color])]); }
+      ...A.seg.grupos.slice(0, 15).map((g, i) => [() => g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : ''), () => g.ver, 'grupo', undefined, i, g.color])]); }
     BOT = pagina ? SEGUNDA : PRINCIPAL;
   }
   let encima = -1, ultimo = '';

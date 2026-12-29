@@ -54,7 +54,7 @@ export class Segmentos {
       uniforms: { uLo, uHi, uPlano, uPlanoOn, uATex: { value: this.aTex }, uColor: { value: new THREE.Vector3(...[16, 8, 0].map(s => (color >> s & 255) / 255)) }, uAlfa: { value: alfa } } });
   }
   // Copia de una malla del recorrido que se ve a través de lo sólido
-  velo(m) { const v = new THREE.Mesh(m.geometry, this.material(m.userData.color, .5)); v.material.depthFunc = THREE.GreaterDepth; v.renderOrder = 2; v.matrixAutoUpdate = false; v.matrix = m.matrix; v.userData = { de: m }; this.raiz.add(v); this.velos.push(v); }
+  velo(m) { const v = new THREE.Mesh(m.geometry, this.material(m.userData.color, .85)); v.material.depthFunc = THREE.GreaterDepth; v.renderOrder = 2; v.matrixAutoUpdate = false; v.matrix = m.matrix; v.userData = { de: m }; this.raiz.add(v); this.velos.push(v); }
   // Las siete caras posibles del corte: el plano libre y los lados de la caja
   armarCaras(tubos) {
     const { uLo, uHi, uPlano, uPlanoOn } = this.vol.u; this.caras = [];
@@ -91,7 +91,7 @@ export class Segmentos {
     }
     const camino = [];
     for (const d of Object.values(s.drenaje)) {
-      const c = new THREE.CatmullRomCurve3(d.puntos.map(p => new THREE.Vector3(...p)), false, 'centripetal'), k = G(CAMINO, '#ffffff'), color = d.dudoso ? 0xffa52e : 0xffffff;   // naranja: trayecto dudoso
+      const c = new THREE.CatmullRomCurve3(d.puntos.map(p => new THREE.Vector3(...p)), false, 'centripetal'), k = G(CAMINO, '#ffffff'), color = 0xffffff; if (d.dudoso) k.dudoso = true;
       const malla = (g, color) => { const m = new THREE.Mesh(g, this.material(color, 1)); m.renderOrder = 1; m.userData.color = color; this.raiz.add(m); k.mallas.push(m); this.velo(m); camino.push(m); return m; };
       malla(new THREE.TubeGeometry(c, 90, .55, 8), color);
       for (let i = 0; i < 6; i++) { const p = malla(this.puntoG, 0x2f7dff); Object.assign(p.userData, { c, f: i / 6, largo: c.getLength() }); this.gotas.push(p); }
