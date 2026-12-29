@@ -1,0 +1,89 @@
+[
+ {
+  "id": "tc-cabeza",
+  "nombre": "TC · cabeza completa",
+  "detalle": "Cortes de 2,5 mm. Incluye senos, órbitas y base de cráneo.",
+  "modalidad": "CT",
+  "archivo": "datos/tc-cabeza.bin",
+  "dims": [
+   381,
+   417,
+   374
+  ],
+  "matriz": [
+   0.6,
+   0,
+   0,
+   -123.41898264858082,
+   0,
+   0.6,
+   0,
+   -140.8424093848356,
+   0,
+   0,
+   0.6,
+   -91.6012862200362
+  ],
+  "lo": -1000.0,
+  "hi": 2200.0,
+  "credito": "Datos de muestra de 3D Slicer, donados por la persona estudiada para uso sin restricciones."
+ },
+ {
+  "id": "tc-maxilar",
+  "nombre": "TC cone beam · maxilar y mandíbula",
+  "detalle": "Alta resolución (0,25 mm en origen, acá 0,5 mm). Llega hasta la mitad de los senos maxilares.",
+  "modalidad": "CT",
+  "archivo": "datos/tc-maxilar.bin",
+  "dims": [
+   374,
+   384,
+   268
+  ],
+  "matriz": [
+   0.5,
+   0,
+   0,
+   -95.49191037694604,
+   0,
+   0.5,
+   0,
+   -151.58726288057426,
+   0,
+   0,
+   0.5,
+   -66.74885833736113
+  ],
+  "lo": -1000.0,
+  "hi": 2200.0,
+  "credito": "Datos de muestra de 3D Slicer, donados por la persona estudiada para uso sin restricciones."
+ },
+ {
+  "id": "rmn",
+  "nombre": "RMN · cabeza completa",
+  "detalle": "Potenciada en T1, 0,8 mm.",
+  "modalidad": "MR",
+  "archivo": "datos/rmn.bin",
+  "dims": [
+   192,
+   240,
+   249
+  ],
+  "matriz": [
+   0.8,
+   0,
+   0,
+   -81.0560807729957,
+   0,
+   0.8,
+   0,
+   -113.69655066532052,
+   0,
+   0,
+   0.8,
+   -23.564796503464237
+  ],
+  "lo": 0.0,
+  "hi": 1000.0,
+  "credito": "Datos de muestra de 3D Slicer, donados por la persona estudiada para uso sin restricciones."
+ }
+]

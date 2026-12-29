@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Visor de tomografía y resonancia en 3D</title>
+<meta name="claude:search" content="Visor 3D de tomografías y resonancias para computadora y Meta Quest. Se elige un estudio o se abre una serie DICOM propia, se muestran hueso, piel y vías aéreas, y se recorta con una caja o un plano libre que deja ver la imagen original en la cara de corte. En el casco se maneja con controles o con las manos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--fondo:#15262b;--panel:#1d3238;--linea:#36525a;--tinta:#eef5f4;--suave:#a9c0c3;--acento:#f2b13c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;height:100vh;height:100dvh;display:grid;grid-template-columns:340px minmax(0,1fr);overflow:hidden}
+#panel{background:var(--panel);overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:25px;line-height:1.1;margin:0}h2{font-size:16px;margin:0 0 8px}
+p{margin:0}.nota{color:var(--suave);font-size:14px}
+#vista{position:relative;overflow:hidden}canvas{display:block;touch-action:none;outline-offset:-3px}
+button,select,.archivo{font:inherit;color:var(--tinta);background:#294349;border:1px solid var(--linea);border-radius:8px;min-height:44px;padding:8px 12px;cursor:pointer}
+button:hover,.archivo:hover{background:#33525a}button[aria-pressed=true]{background:var(--tinta);color:#15262b;border-color:var(--tinta)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible,.archivo:focus-within{outline:3px solid var(--acento);outline-offset:2px}
+.principal{background:var(--acento);color:#231803;border-color:var(--acento);font-weight:700}.principal:hover{background:#ffc65c}
+.fila{display:flex;flex-wrap:wrap;gap:8px}.fila>*{flex:1 1 auto;text-align:center}select{width:100%;margin-bottom:8px}
+.archivo input{position:absolute;opacity:0;width:1px;height:1px}
+label.r{display:grid;grid-template-columns:1fr auto;margin-top:10px;font-size:15px}label.r output{color:var(--suave);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:var(--acento)}
+.eje{margin-top:10px;font-size:15px}.eje div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#estado{position:absolute;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:min(560px,calc(100% - 32px));background:#0d1a1de6;border-radius:8px;padding:12px 16px;pointer-events:none}
+#estado:empty{display:none}#estado.mal{background:#7a2418}
+details summary{cursor:pointer;min-height:32px}ul{margin:4px 0 0;padding-left:20px}li{margin:4px 0}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:52dvh minmax(0,1fr)}#vista{order:-1}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<main id="panel">
+  <h1>Visor de tomografía y resonancia</h1>
+  <section><div class="fila"><button id="vr" class="principal">Entrar en VR</button><button id="ar" hidden>Ver en mi ambiente</button></div>
+    <p id="xrNota" class="nota" style="margin-top:8px"></p></section>
+  <section><h2>Estudio</h2>
+    <select id="estudio" aria-label="Estudio"></select><p id="detalle" class="nota"></p>
+    <div class="fila" style="margin-top:10px"><label class="archivo">Abrir .zip o archivos<input id="zip" type="file" multiple></label><label class="archivo" id="lblCarpeta">Abrir carpeta DICOM<input id="carpeta" type="file" webkitdirectory multiple></label></div>
+    <p class="nota" style="margin-top:8px">Tus estudios se abren en este dispositivo y no se suben a ningún lado.</p></section>
+  <section><h2>Qué se ve</h2>
+    <div class="fila"><button id="bHueso">Hueso</button><button id="bPiel">Piel</button><button id="bAire">Vías aéreas</button></div>
+    <label class="r" id="lHueso">Umbral de hueso <output id="oHueso"></output><input id="hueso" type="range" min="100" max="1500" step="10"></label></section>
+  <section><h2>Recorte por caja</h2><div id="ejes"></div></section>
+  <section><h2>Plano de corte</h2>
+    <div class="fila"><button id="bPlano">Usar plano</button><button id="bInvertir">Invertir lado</button></div>
+    <label class="r">Posición <output id="oPos"></output><input id="pos" type="range" min="-100" max="100" value="0"></label>
+    <label class="r">Giro <output id="oGiro"></output><input id="giro" type="range" min="-180" max="180" value="90"></label>
+    <label class="r">Inclinación <output id="oInc"></output><input id="inc" type="range" min="-90" max="90" value="0"></label></section>
+  <section><h2>Imagen en la cara de corte</h2>
+    <div class="fila"><button id="bCorte">Mostrar imagen</button></div>
+    <label class="r">Centro <output id="oCentro"></output><input id="centro" type="range"></label>
+    <label class="r">Ancho <output id="oAncho"></output><input id="ancho" type="range"></label></section>
+  <div class="fila"><button id="bReset">Volver a empezar</button></div>
+  <details><summary>Cómo se usa en el Oculus</summary><ul>
+    <li><b>Agarrar:</b> gatillo del control, o juntá pulgar e índice si usás las manos.</li>
+    <li><b>Mover la cabeza:</b> agarrala y movela. Con las dos manos la agrandás o achicás.</li>
+    <li><b>Recortar:</b> agarrá una de las seis esferas y llevala hacia adentro.</li>
+    <li><b>Plano de corte:</b> agarralo de la esfera naranja y pasalo por donde quieras.</li>
+    <li><b>Cortar con la mano:</b> el plano sigue tu mano derecha. Al pellizcar o apretar el gatillo queda fijo.</li>
+    <li><b>Palanca:</b> arriba y abajo cambia el tamaño.</li></ul></details>
+  <p class="nota"><span id="credito"></span> Herramienta de docencia y planificación visual. No sirve para diagnóstico ni para navegación quirúrgica.</p>
+</main>
+<div id="vista"><p id="estado" role="status">Cargando el visor</p></div>
+<script type="module" src="app.js"></script>
+</body></html>
