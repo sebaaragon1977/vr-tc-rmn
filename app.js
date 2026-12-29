@@ -97,6 +97,7 @@ A.acc = {
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
   mano() { A.seguirMano = !A.seguirMano; if (A.seguirMano) { plano.visible = true; A.signoMano = 0; } A.pintar(); },
   invertir() { A.signoMano *= -1; plano.quaternion.multiply(new THREE.Quaternion(0, 1, 0, 0)); A.pintar(); },
+  zoom(d) { if (renderer.xr.isPresenting) A.zoomXR(d); else { const r = camera.position.distanceTo(orb.target); zoomA = THREE.MathUtils.clamp((zoomA || r) / PASO_ZOOM ** d, .06, 3); } },
   real() { grupo.scale.setScalar(1); A.pintar(); },
   reset() { vol.u.uLo.value.set(0, 0, 0); vol.u.uHi.value.set(1, 1, 1); plano.visible = false; A.seguirMano = false; planoInicial(); grupo.quaternion.identity(); grupo.scale.setScalar(1); if (!renderer.xr.isPresenting) { grupo.position.copy(CENTRO); camaraInicial(); } else A.ubicar?.(); A.pintar(); },
   siguiente() { const l = A.estudios, i = l.findIndex(e => e.id === A.estudio.id); abrir(l[(i + 1) % l.length]); }
@@ -107,12 +108,19 @@ function moverPlano() {
   plano.quaternion.setFromEuler(new THREE.Euler(-i, g, 0, 'YXZ')); plano.position.copy(V3(0, 0, 1).applyQuaternion(plano.quaternion).multiplyScalar(+$('pos').value / 1000));
   $('oPos').textContent = $('pos').value + ' mm'; $('oGiro').textContent = $('giro').value + '°'; $('oInc').textContent = $('inc').value + '°';
 }
-function camaraInicial() { orb.target.copy(CENTRO); camera.position.copy(CENTRO).add(V3(.24, .05, .50).multiplyScalar((vol.radio || .17) / .17 * Math.max(1, 1 / camera.aspect))); orb.update(); }
+// Acercar y alejar con botones: la cámara va suave hasta la distancia pedida; arrastrar o usar la rueda la corta.
+let zoomA = 0; const PASO_ZOOM = 1.3;
+function zoomCuadro(dt) {
+  if (!zoomA) return; const d = camera.position.clone().sub(orb.target), r = d.length(), n = zoomA + (r - zoomA) * Math.exp(-dt * 12);
+  camera.position.copy(orb.target).addScaledVector(d, n / r); if (Math.abs(n / zoomA - 1) < .003) zoomA = 0;
+}
+orb.addEventListener('start', () => { zoomA = 0; });
+function camaraInicial() { zoomA = 0; orb.target.copy(CENTRO); camera.position.copy(CENTRO).add(V3(.24, .05, .50).multiplyScalar((vol.radio || .17) / .17 * Math.max(1, 1 / camera.aspect))); orb.update(); }
 
 // --- Panel de pantalla ---
 const PIEL = ['Piel', 'Piel transparente', 'Piel sólida'], press = (b, v) => b.setAttribute('aria-pressed', v);
 A.textoPiel = () => PIEL[A.ver.piel];
-$('bHueso').onclick = A.acc.hueso; $('bPiel').onclick = A.acc.piel; $('bAire').onclick = A.acc.aire; $('bCorte').onclick = A.acc.corte; $('bPlano').onclick = A.acc.plano; $('bInvertir').onclick = A.acc.invertir; $('bReset').onclick = A.acc.reset;
+$('bHueso').onclick = A.acc.hueso; $('bPiel').onclick = A.acc.piel; $('bAire').onclick = A.acc.aire; $('bCorte').onclick = A.acc.corte; $('bPlano').onclick = A.acc.plano; $('bInvertir').onclick = A.acc.invertir; $('bReset').onclick = A.acc.reset; $('bAcercar').onclick = () => A.acc.zoom(1); $('bAlejar').onclick = () => A.acc.zoom(-1); $('bCentrar').onclick = camaraInicial;
 $('bAireLibre').onclick = A.acc.aireLibre; $('bMarca').onclick = A.acc.marca; $('relleno').oninput = e => { A.ver.relleno = +e.target.value; A.pintar(); };
 $('hueso').oninput = e => { A.ver.huesoHU = +e.target.value; A.pintar(); };
 $('centro').oninput = e => { A.ver.centro = +e.target.value; A.pintar(); }; $('ancho').oninput = e => { A.ver.ancho = +e.target.value; A.pintar(); };
@@ -208,7 +216,7 @@ let antes = 0, lento = 0;
 renderer.setAnimationLoop((t, frame) => {
   const dt = Math.min(.1, (t - antes) / 1000); antes = t;
   if (renderer.xr.isPresenting) xr.cuadro(dt, frame);
-  else { orb.update(); lento = lento * .9 + dt * .1; if (lento > .06 && escalaPix > .6 && ++sucio > 40) { escalaPix *= .8; sucio = 0; tamano(); } }
+  else { zoomCuadro(dt); orb.update(); lento = lento * .9 + dt * .1; if (lento > .06 && escalaPix > .6 && ++sucio > 40) { escalaPix *= .8; sucio = 0; tamano(); } }
   if (A.cargando && !renderer.xr.isPresenting) return;                       // mientras carga, todo el tiempo es para leer
   seg.cuadro(t); renderer.render(scene, camera);
 });

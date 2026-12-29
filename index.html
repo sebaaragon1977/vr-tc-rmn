@@ -25,6 +25,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:
 .eje{margin-top:10px;font-size:15px}.eje div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #estado{position:absolute;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:min(560px,calc(100% - 32px));background:#0d1a1de6;border-radius:8px;padding:12px 16px;pointer-events:none}
 #estado:empty{display:none}#estado.mal{background:#7a2418}
+#zoom{position:absolute;top:16px;right:16px;display:flex;flex-direction:column;gap:8px}#zoom button{width:48px;height:48px;padding:0;display:grid;place-items:center}#zoom svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 details summary{cursor:pointer;min-height:32px}ul{margin:4px 0 0;padding-left:20px}li{margin:4px 0}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:52dvh minmax(0,1fr)}#vista{order:-1}}
 </style>
@@ -72,9 +73,9 @@ details summary{cursor:pointer;min-height:32px}ul{margin:4px 0 0;padding-left:20
     <li><b>Cortar con la mano:</b> el plano sigue tu mano derecha. Al pellizcar o apretar el gatillo queda fijo.</li>
     <li><b>Realidad aumentada:</b> el último botón del menú la prende y la apaga, para ver tu ambiente alrededor de la cabeza.</li>
     <li><b>Estructuras:</b> en el menú, tocá <b>Estructuras</b> para mostrar u ocultar cada una.</li>
-    <li><b>Palanca:</b> arriba y abajo cambia el tamaño.</li></ul></details>
+    <li><b>Acercar y alejar:</b> con los botones del menú o la palanca. <b>Tamaño real</b> vuelve a la escala 1 a 1.</li></ul></details>
   <p class="nota"><span id="credito"></span> Herramienta de docencia y planificación visual. No sirve para diagnóstico ni para navegación quirúrgica.</p>
 </main>
-<div id="vista"><p id="estado" role="status">Cargando el visor</p></div>
+<div id="vista"><div id="zoom" role="group" aria-label="Acercamiento"><button id="bAcercar" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="bAlejar" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="bCentrar" aria-label="Volver a la vista inicial" title="Volver a la vista inicial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div><p id="estado" role="status">Cargando el visor</p></div>
 <script type="module" src="app.js"></script>
 </body></html>

@@ -13,9 +13,9 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   A.acc.ar = () => ponerAR(!ar);
 
   // ---------- Menú ----------
-  const W = 720, H = 964, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
+  const W = 720, H = 1054, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
   const g = lienzo.getContext('2d'), tex = new THREE.CanvasTexture(lienzo); tex.colorSpace = THREE.SRGBColorSpace;
-  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .482), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
+  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .527), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
   const ct = () => A.estudio?.modalidad === 'CT';
   const armar = l => l.map(([t, on, acc, hab = () => true, arg, color], i, l) => ({ t, on, acc, hab, arg, color, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 90, w: i === l.length - 1 && i % 2 === 0 ? 672 : 330, h: 80 }));
   const conSeg = () => A.seg.grupos.length > 0;
@@ -26,6 +26,7 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     [() => 'Huecos: cerrar menos', () => false, 'relleno', ct, -1], [() => 'Huecos: cerrar más', () => A.ver.relleno > 0 && ct(), 'relleno', ct, 1],
     [() => 'Plano de corte', () => plano.visible, 'plano'], [() => 'Cortar con la mano', () => A.seguirMano, 'mano'],
     [() => 'Invertir lado', () => false, 'invertir'], [() => 'Tamaño real', () => Math.abs(grupo.scale.x - 1) < .005, 'real'],
+    [() => 'Alejar', () => false, 'zoom', () => grupo.scale.x > .401, -1], [() => 'Acercar', () => false, 'zoom', () => grupo.scale.x < 7.99, 1],
     [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset'],
     [() => 'Estructuras', () => false, 'pagina', conSeg, 1], [() => `Hueso al ${Math.round(A.ver.opaco * 100)} %`, () => A.ver.opaco < 1, 'opaco'],
     [() => puedeAR ? `Realidad aumentada: ${ar ? 'prendida' : 'apagada'}` : 'Realidad aumentada: no disponible', () => ar, 'ar', () => puedeAR]
@@ -125,6 +126,8 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     const e = THREE.MathUtils.clamp(grupo.scale.x * s, .4, 8), k = e / grupo.scale.x; grupo.position.sub(c).multiplyScalar(k).add(c); grupo.scale.setScalar(e);
   }
 
+  // Botones del menú: agranda alrededor del centro de lo que quedó visible después del recorte
+  A.zoomXR = d => { vol.malla.updateWorldMatrix(true, false); escalar(1.25 ** d, vol.u.uLo.value.clone().add(vol.u.uHi.value).multiplyScalar(.5).applyMatrix4(vol.malla.matrixWorld)); grupo.updateMatrixWorld(); if (par || F.some(f => f.agarre?.tipo === 'cabeza')) anclar(); };
   A.ubicar = () => {                                                       // frente a la persona, a la altura del pecho
     const cam = renderer.xr.getCamera(), p = v().setFromMatrixPosition(cam.matrixWorld), d = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld); d.y = 0; d.normalize();
     grupo.position.copy(p).addScaledVector(d, .55); grupo.position.y = p.y - .22; grupo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.clone().negate()); if (Math.abs(d.z - 1) < 1e-3) grupo.quaternion.set(0, 1, 0, 0);
