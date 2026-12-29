@@ -108,7 +108,7 @@ export async function prepararVolumen(estudio, { max = 40e6, avance = () => {} }
   const [X, Y, Z] = fin.map((v, a) => v - ini[a]);
 
   // --- Textura final + bloques para saltear espacio vacío ---
-  const rg = new Uint8Array(X * Y * Z * 2), B = 8, bl = [X, Y, Z].map(n => Math.ceil(n / B)), bq = new Uint8Array(bl[0] * bl[1] * bl[2] * 2);
+  const cpu = modalidad === 'CT' ? new Uint8Array(X * Y * Z) : null, rg = new Uint8Array(X * Y * Z * 2), B = 8, bl = [X, Y, Z].map(n => Math.ceil(n / B)), bq = new Uint8Array(bl[0] * bl[1] * bl[2] * 2);
   const ct = modalidad === 'CT', banda = Math.max(4, Math.round(250 / (hi - lo) * 255));
   const cel = Array.from({ length: X }, (_, i) => ((i + ini[0]) / f[0]) | 0);
   let o = 0;
@@ -125,7 +125,7 @@ export async function prepararVolumen(estudio, { max = 40e6, avance = () => {} }
           if (ext[c]) g = 0;
           else if (ct) g = 128 + 127 * Math.min(1, (piel - v) / banda);
         }
-        rg[o] = v; rg[o + 1] = g;
+        rg[o] = v; rg[o + 1] = g; if (cpu) cpu[o >> 1] = g ? Math.max(1, v) : 0;
         const b = (b0 + (i >> 3)) * 2; if (v > bq[b]) bq[b] = v; if (g > bq[b + 1]) bq[b + 1] = g;
       }
     }
@@ -140,7 +140,7 @@ export async function prepararVolumen(estudio, { max = 40e6, avance = () => {} }
     }
   }
   const M = m.slice(); for (let r = 0; r < 3; r++) M[r * 4 + 3] += [0, 1, 2].reduce((a, c) => a + m[r * 4 + c] * ini[c], 0);
-  return { ...e, q: null, rg, dims: [X, Y, Z], bloques: bq2, dimsBloques: bl, matriz: M, mm, piel };
+  return { ...e, q: null, rg, cpu, dims: [X, Y, Z], bloques: bq2, dimsBloques: bl, matriz: M, mm, piel };
 }
 
 // Umbral aire/tejido en TC: a mitad de camino entre el aire y el pico de partes blandas.

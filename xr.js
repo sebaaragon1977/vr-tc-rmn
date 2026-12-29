@@ -7,21 +7,22 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   const PISO = new THREE.GridHelper(4, 16, 0x36525a, 0x233d44); PISO.visible = false; scene.add(PISO);
 
   // ---------- Menú ----------
-  const W = 720, H = 760, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
+  const W = 720, H = 862, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
   const g = lienzo.getContext('2d'), tex = new THREE.CanvasTexture(lienzo); tex.colorSpace = THREE.SRGBColorSpace;
-  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .38), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
+  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .431), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
   const ct = () => A.estudio?.modalidad === 'CT';
   const BOT = [
     [() => 'Hueso', () => A.ver.hueso && ct(), 'hueso', ct], [() => A.textoPiel(), () => A.ver.piel > 0, 'piel'],
     [() => 'Vías aéreas', () => A.ver.aire && ct(), 'aire', ct], [() => 'Imagen en el corte', () => A.ver.corte, 'corte'],
     [() => 'Hueso: menos umbral', () => false, 'umbral', ct, -50], [() => 'Hueso: más umbral', () => false, 'umbral', ct, 50],
+    [() => 'Huecos: cerrar menos', () => false, 'relleno', ct, -1], [() => 'Huecos: cerrar más', () => A.ver.relleno > 0 && ct(), 'relleno', ct, 1],
     [() => 'Plano de corte', () => plano.visible, 'plano'], [() => 'Cortar con la mano', () => A.seguirMano, 'mano'],
     [() => 'Invertir lado', () => false, 'invertir'], [() => 'Tamaño real', () => Math.abs(grupo.scale.x - 1) < .005, 'real'],
     [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset']
   ].map(([t, on, acc, hab = () => true, arg], i) => ({ t, on, acc, hab, arg, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 102, w: 330, h: 90 }));
   let encima = -1, ultimo = '';
   function dibujar() {
-    const cab = A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = `${ct() ? `Hueso desde ${A.ver.huesoHU} UH · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
+    const cab = A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = `${ct() ? `Hueso ${A.ver.huesoHU} UH · ${A.calculando ? 'Calculando' : A.ver.relleno ? `Huecos ${String(A.ver.relleno).replace('.', ',')} mm` : 'Huecos sin cerrar'} · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
     const k = cab + sub + encima + BOT.map(b => b.t() + b.on() + b.hab()).join(); if (k === ultimo) return; ultimo = k;
     g.fillStyle = '#1d3238'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.fillStyle = '#eef5f4'; g.font = '700 32px system-ui'; g.fillText(cab, 28, 56, W - 56); g.fillStyle = '#a9c0c3'; g.font = '26px system-ui'; g.fillText(sub, 28, 98, W - 56);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px system-ui';

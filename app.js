@@ -38,7 +38,7 @@ const marco = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeomet
 marco.matrixAutoUpdate = false; caja.add(marco);
 
 const A = { grupo, vol, plano, mango, caja, asas, scene, camera, renderer, orb, CENTRO, CASCO, estudio: null, estudios: [], seguirMano: false, signoMano: 1, cambios: new Set() };
-A.ver = { hueso: true, piel: 1, aire: false, corte: true, huesoHU: 300, centro: 300, ancho: 2000 };
+A.ver = { hueso: true, piel: 1, aire: false, corte: true, huesoHU: 300, centro: 300, ancho: 2000, relleno: 0, aireLibre: true, marca: true };
 
 const norm = v => (v - A.estudio.lo) / (A.estudio.hi - A.estudio.lo);
 A.lim = (eje, lado, v) => {                                                // v en [0,1] de la textura
@@ -54,11 +54,27 @@ A.pintar = () => {
   if (!A.estudio) return; const u = vol.u, v = A.ver, ct = A.estudio.modalidad === 'CT';
   u.uHuesoOn.value = v.hueso && ct; u.uAireOn.value = v.aire && ct; u.uPielModo.value = v.piel; u.uCorte.value = v.corte;
   u.uHueso.value = norm(v.huesoHU); u.uPiel.value = A.estudio.piel / 255; u.uVent.value.set(norm(v.centro - v.ancho / 2), norm(v.centro + v.ancho / 2));
+  u.uRelMarca.value = v.marca; pedirRelleno();
   const lo = u.uLo.value, hi = u.uHi.value;
   for (const a of asas) { const { eje, lado } = a.userData, p = lo.clone().add(hi).multiplyScalar(.5); p.setComponent(eje, (lado ? hi : lo).getComponent(eje)); a.position.copy(p.applyMatrix4(u.uA.value)); }
   marco.matrix.copy(u.uA.value).multiply(new THREE.Matrix4().makeTranslation(lo.x, lo.y, lo.z)).multiply(new THREE.Matrix4().makeScale(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)); marco.matrixWorldNeedsUpdate = true;
   A.aplicarPlano(); A.cambios.forEach(f => f());
 };
+
+// --- Relleno de huecos: se calcula aparte para no frenar la vista ---
+let obrero = null, pedido = 0, hecho = '', trabajando = false, reloj = 0;
+function cargarObrero(e) {
+  obrero?.terminate(); obrero = null; hecho = ''; trabajando = A.calculando = false; pedido++; clearTimeout(reloj); if (!e.cpu) return;
+  obrero = new Worker(new URL('./relleno.js', import.meta.url), { type: 'module' });
+  obrero.onerror = err => { console.error(err); trabajando = false; A.calculando = false; estado('No se pudo calcular el relleno de huecos.', true); };
+  obrero.onmessage = ({ data }) => { trabajando = false; A.calculando = false; if (data.id !== pedido) return pedirRelleno(); if (data.total) vol.relleno(data.F, data.bloques); else vol.sinRelleno(); A.pintar(); };
+  obrero.postMessage({ v: e.cpu, X: e.dims[0], Y: e.dims[1], Z: e.dims[2], esp: e.mm, piel: e.piel }, [e.cpu.buffer]); e.cpu = null;
+}
+function pedirRelleno() {
+  if (!obrero) return; const v = A.ver, clave = [v.relleno, v.relleno && v.huesoHU, v.relleno && v.aireLibre].join(); if (clave === hecho) return;
+  clearTimeout(reloj); if (!v.relleno) { hecho = clave; pedido++; A.calculando = false; vol.sinRelleno(); return; }
+  A.calculando = true; reloj = setTimeout(() => { if (trabajando) { pedido++; hecho = ''; return; } hecho = clave; trabajando = true; obrero.postMessage({ id: ++pedido, hueso: Math.round(norm(v.huesoHU) * 255), mm: v.relleno, respetarAire: v.aireLibre }); }, 180);
+}
 
 // Acciones compartidas por la pantalla y el menú de VR
 A.acc = {
@@ -67,6 +83,9 @@ A.acc = {
   aire() { A.ver.aire = !A.ver.aire; A.pintar(); },
   corte() { A.ver.corte = !A.ver.corte; A.pintar(); },
   umbral(d) { A.ver.huesoHU = THREE.MathUtils.clamp(A.ver.huesoHU + d, 100, 1500); A.pintar(); },
+  relleno(d) { A.ver.relleno = THREE.MathUtils.clamp(A.ver.relleno + d, 0, 8); A.pintar(); },
+  aireLibre() { A.ver.aireLibre = !A.ver.aireLibre; A.pintar(); },
+  marca() { A.ver.marca = !A.ver.marca; A.pintar(); },
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
   mano() { A.seguirMano = !A.seguirMano; if (A.seguirMano) { plano.visible = true; A.signoMano = 0; } A.pintar(); },
   invertir() { A.signoMano *= -1; plano.quaternion.multiply(new THREE.Quaternion(0, 1, 0, 0)); A.pintar(); },
@@ -86,6 +105,7 @@ function camaraInicial() { orb.target.copy(CENTRO); camera.position.copy(CENTRO)
 const PIEL = ['Piel', 'Piel transparente', 'Piel sólida'], press = (b, v) => b.setAttribute('aria-pressed', v);
 A.textoPiel = () => PIEL[A.ver.piel];
 $('bHueso').onclick = A.acc.hueso; $('bPiel').onclick = A.acc.piel; $('bAire').onclick = A.acc.aire; $('bCorte').onclick = A.acc.corte; $('bPlano').onclick = A.acc.plano; $('bInvertir').onclick = A.acc.invertir; $('bReset').onclick = A.acc.reset;
+$('bAireLibre').onclick = A.acc.aireLibre; $('bMarca').onclick = A.acc.marca; $('relleno').oninput = e => { A.ver.relleno = +e.target.value; A.pintar(); };
 $('hueso').oninput = e => { A.ver.huesoHU = +e.target.value; A.pintar(); };
 $('centro').oninput = e => { A.ver.centro = +e.target.value; A.pintar(); }; $('ancho').oninput = e => { A.ver.ancho = +e.target.value; A.pintar(); };
 for (const i of ['pos', 'giro', 'inc']) $(i).oninput = () => { plano.visible = true; moverPlano(); A.pintar(); };
@@ -108,6 +128,7 @@ A.cambios.add(() => {
   const v = A.ver, ct = A.estudio.modalidad === 'CT', un = ct ? ' UH' : '';
   press($('bHueso'), v.hueso && ct); press($('bPiel'), v.piel > 0); $('bPiel').textContent = PIEL[v.piel]; press($('bAire'), v.aire && ct); press($('bCorte'), v.corte); press($('bPlano'), plano.visible);
   $('bHueso').disabled = $('bAire').disabled = !ct; $('lHueso').hidden = !ct; $('lHueso').style.display = ct ? '' : 'none';
+  $('sRelleno').hidden = !ct; $('sRelleno').style.display = ct ? '' : 'none'; $('relleno').value = v.relleno; $('oRelleno').textContent = (v.relleno ? String(v.relleno).replace('.', ',') + ' mm' : 'Apagado') + (A.calculando ? ' · calculando' : ''); press($('bAireLibre'), v.aireLibre); press($('bMarca'), v.marca);
   $('hueso').value = v.huesoHU; $('oHueso').textContent = v.huesoHU + ' UH'; $('centro').value = v.centro; $('ancho').value = v.ancho; $('oCentro').textContent = v.centro + un; $('oAncho').textContent = v.ancho + un;
 });
 
@@ -128,7 +149,7 @@ async function abrir(e, archivos) {
     if (archivos) estado('Abriendo los archivos');
     const bruto = archivos ? await leerDicom(archivos, { max: MAX, avance: estado }) : await bajar(e);
     const p = await prepararVolumen(bruto, { max: MAX, avance: estado }); estado('Subiendo a la placa de video');
-    vol.poner(p); p.rg = p.bloques = null; A.estudio = p;
+    vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p);
     if (archivos) A.estudios = [...A.estudios.filter(x => x.id !== 'propio')];
     const ct = p.modalidad === 'CT', w = p.hi - p.lo; Object.assign(A.ver, { hueso: true, piel: ct ? 1 : 2, aire: false, corte: true, huesoHU: 300 }, ct ? { centro: 300, ancho: 2000 } : { centro: Math.round(p.lo + w * .3), ancho: Math.round(w * .6) });
     for (const [i, a, b] of ct ? [['centro', -600, 1200], ['ancho', 100, 3200]] : [['centro', Math.round(p.lo), Math.round(p.hi)], ['ancho', Math.max(1, Math.round(w * .05)), Math.round(w * 1.5)]]) Object.assign($(i), { min: a, max: b, step: ct ? 10 : Math.max(1, Math.round(w / 200)) });
