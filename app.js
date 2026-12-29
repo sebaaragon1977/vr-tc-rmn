@@ -162,9 +162,9 @@ async function bajar(e) {
   const r = await fetch(e.archivo); if (!r.ok) throw new Error('No se pudo descargar el estudio.');
   const lector = r.body.getReader(), partes = []; let n = 0;
   for (;;) { const { done, value } = await lector.read(); if (done) break; partes.push(value); n += value.length; estado(`Descargando ${e.nombre}: ${(n / 1e6).toFixed(1).replace('.', ',')} MB`); }
-  let b = new Blob(partes); const m = new Uint8Array(await b.slice(0, 2).arrayBuffer());
-  if (m[0] === 31 && m[1] === 139) b = await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  const q = new Uint8Array(await b.arrayBuffer()); if (q.length !== e.dims[0] * e.dims[1] * e.dims[2]) throw new Error('El archivo del estudio llegó incompleto. Probá de nuevo.');
+  let q = new Uint8Array(n), i = 0; for (const p of partes) { q.set(p, i); i += p.length; } partes.length = 0;
+  if (q[0] === 31 && q[1] === 139) q = new Uint8Array(await new Response(new Response(q).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // sin Blob: con el disco casi lleno el navegador no los puede guardar
+  if (q.length !== e.dims[0] * e.dims[1] * e.dims[2]) throw new Error('El archivo del estudio llegó incompleto. Probá de nuevo.');
   return { ...e, q };
 }
 let ocupado = false;

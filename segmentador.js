@@ -10,7 +10,7 @@ async function bajar(ruta, avisar) {                                        // l
   if (!r) {
     const f = await fetch(url + '?v=2'); if (!f.ok) throw new Error('No se pudieron descargar los modelos. Revisá la conexión y probá de nuevo.');
     const l = f.body.getReader(), p = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; p.push(value); n += value.length; avisar?.(n); }
-    const b = new Blob(p); try { await c?.put(url, new Response(b)); } catch {} return b.arrayBuffer();
+    const b = new Uint8Array(n); let i = 0; for (const x of p) { b.set(x, i); i += x.length; } try { await c?.put(url, new Response(b)); } catch {} return b.buffer;
   }
   return r.arrayBuffer();
 }

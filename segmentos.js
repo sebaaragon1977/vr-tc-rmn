@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 
 export async function leerSeg(blob) {
-  const m = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-  if (m[0] === 31 && m[1] === 139) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  const b = await blob.arrayBuffer(), d = new DataView(b);
+  let b = await blob.arrayBuffer(); const m = new Uint8Array(b, 0, Math.min(2, b.byteLength));
+  if (m[0] === 31 && m[1] === 139) b = await new Response(new Response(b).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const d = new DataView(b);
   if (b.byteLength < 8 || d.getUint32(0) !== 0x56534547) throw new Error('Ese archivo no es una segmentación de este visor.');
   const n = d.getUint32(4, true), cab = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)));
   if (cab.version !== 1 || cab.estructuras.length > 47) throw new Error('La segmentación es de una versión que este visor no lee.');
