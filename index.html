@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Visor de tomografía y resonancia en 3D</title>
-<meta name="claude:search" content="Visor 3D de tomografías y resonancias para computadora y Meta Quest. Se elige un estudio o se abre una serie DICOM propia, se muestran hueso, piel y vías aéreas, y se recorta con una caja o un plano libre que deja ver la imagen original en la cara de corte. En el casco se maneja con controles o con las manos.">
+<meta name="claude:search" content="Visor 3D de tomografías y resonancias para computadora y Meta Quest. Se elige un estudio o se abre una serie DICOM propia, se muestran hueso, piel y vías aéreas, con estructuras segmentadas y el recorrido del drenaje frontal, y se recorta con una caja o un plano libre que deja ver la imagen original en la cara de corte. En el casco se maneja con controles o con las manos.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:dark;--fondo:#15262b;--panel:#1d3238;--linea:#36525a;--tinta:#eef5f4;--suave:#a9c0c3;--acento:#f2b13c}
@@ -20,6 +20,7 @@ button:disabled{opacity:.5;cursor:default}
 .archivo input{position:absolute;opacity:0;width:1px;height:1px}
 label.r{display:grid;grid-template-columns:1fr auto;margin-top:10px;font-size:15px}label.r output{color:var(--suave);font-variant-numeric:tabular-nums}
 input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:var(--acento)}
+#grupos{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}#grupos button{text-align:left;font-size:14px;line-height:1.2;display:flex;align-items:center;gap:8px;padding:6px 10px}#grupos button[aria-pressed=false]{opacity:.6}#grupos i{flex:none;width:14px;height:14px;border-radius:50%;border:1px solid #0006}.sin .con{display:none}
 .eje{margin-top:10px;font-size:15px}.eje div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #estado{position:absolute;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:min(560px,calc(100% - 32px));background:#0d1a1de6;border-radius:8px;padding:12px 16px;pointer-events:none}
 #estado:empty{display:none}#estado.mal{background:#7a2418}
@@ -39,6 +40,11 @@ details summary{cursor:pointer;min-height:32px}ul{margin:4px 0 0;padding-left:20
   <section><h2>Qué se ve</h2>
     <div class="fila"><button id="bHueso">Hueso</button><button id="bPiel">Piel</button><button id="bAire">Vías aéreas</button></div>
     <label class="r" id="lHueso">Umbral de hueso <output id="oHueso"></output><input id="hueso" type="range" min="100" max="1500" step="10"></label></section>
+  <section id="sSeg"><h2>Estructuras segmentadas</h2>
+    <div class="con"><div class="fila"><button id="bSoloDrenaje">Solo drenaje frontal</button><button id="bTodas">Ocultar todas</button></div>
+      <div id="grupos"></div><p class="nota" style="margin-top:8px">* Trayecto total o parcialmente estimado: sin contraste la arteria no se distingue.</p><ul id="resumenSeg" class="nota"></ul>
+      <label class="r">Opacidad del hueso y la piel <output id="oOpaco"></output><input id="opaco" type="range" min="5" max="100" step="5" value="100"></label></div>
+    <div class="fila" style="margin-top:10px"><label class="archivo">Abrir segmentación (.vrseg)<input id="vrseg" type="file" accept=".vrseg"></label></div></section>
   <section id="sRelleno"><h2>Cerrar huecos en hueso fino</h2>
     <label class="r">Hueco máximo a cerrar <output id="oRelleno"></output><input id="relleno" type="range" min="0" max="8" step="0.5" value="0"></label>
     <div class="fila" style="margin-top:8px"><button id="bAireLibre">Respetar vías aéreas</button><button id="bMarca">Marcar lo rellenado</button></div>
@@ -61,6 +67,7 @@ details summary{cursor:pointer;min-height:32px}ul{margin:4px 0 0;padding-left:20
     <li><b>Plano de corte:</b> agarralo de la esfera naranja y pasalo por donde quieras.</li>
     <li><b>Cortar con la mano:</b> el plano sigue tu mano derecha. Al pellizcar o apretar el gatillo queda fijo.</li>
     <li><b>Realidad aumentada:</b> el último botón del menú la prende y la apaga, para ver tu ambiente alrededor de la cabeza.</li>
+    <li><b>Estructuras:</b> en el menú, tocá <b>Estructuras</b> para mostrar u ocultar cada una.</li>
     <li><b>Palanca:</b> arriba y abajo cambia el tamaño.</li></ul></details>
   <p class="nota"><span id="credito"></span> Herramienta de docencia y planificación visual. No sirve para diagnóstico ni para navegación quirúrgica.</p>
 </main>

@@ -5,6 +5,7 @@
   "detalle": "Cortes de 2,5 mm. Incluye senos, órbitas y base de cráneo.",
   "modalidad": "CT",
   "archivo": "datos/tc-cabeza.bin",
+  "segmentacion": "datos/tc-cabeza.vrseg",
   "dims": [
    381,
    417,

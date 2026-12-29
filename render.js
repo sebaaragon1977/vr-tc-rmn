@@ -17,7 +17,8 @@ uniform bool uRelOn, uRelMarca;
 uniform vec3 uLo, uHi, uDim, uBDim; uniform mat4 uA; uniform mat3 uNor;   // uA: textura → paciente (m)
 uniform vec4 uPlano; uniform bool uPlanoOn;                                // en textura: dot(n,p)-d > 0 se quita
 uniform float uHueso, uPiel, uPaso; uniform bool uHuesoOn, uAireOn, uCorte; uniform int uPielModo;  // 0 no, 1 transparente, 2 sólida
-uniform vec2 uVent;
+uniform vec2 uVent; uniform float uOpaco;                                  // opacidad de hueso y piel
+uniform bool uEtiOn; uniform sampler3D uEti; uniform mat4 uEtiM; uniform vec4 uPal[48];
 in vec3 vTex; flat in vec3 vCam; out vec4 color;
 
 vec2 vol(vec3 p) { return texture(uVol, p).rg; }
@@ -53,6 +54,10 @@ void main() {
     col = vec3(g) * vec3(.97, .985, 1.);
     if (uAireOn && s.g > .75) col = mix(col, vec3(.10, .62, .72), .75);
     if (uHuesoOn && uRelMarca && s.r <= uHueso && rel(p) > RU) col = mix(col, vec3(.95, .62, .25), .5);
+    if (uEtiOn) {                                                          // estructuras segmentadas sobre el corte
+      vec3 q = (uEtiM * vec4(p, 1.)).xyz;
+      if (all(greaterThan(q, vec3(0))) && all(lessThan(q, vec3(1)))) { vec4 c = uPal[int(texture(uEti, q).r * 255. + .5)]; col = mix(col, c.rgb, .6 * c.a); }
+    }
     tHit = t0; tipo = 4;
   } else {
     bool dentro = s.g > .3, piel = uPielModo == 0 || (dentro && uPielModo == 1);
@@ -85,10 +90,10 @@ void main() {
     }
     col = mix(col, velo, tipo > 0 ? av : 1.); if (tipo == 0) alfa = av;
   }
-  if (tipo > 0) alfa = 1.;
+  if (tipo > 0) alfa = tipo == 4 ? 1. : uOpaco;
   if (alfa < .004) discard;
   color = vec4(col, alfa);
-  if (tHit > 0.) { vec4 c = projectionMatrix * modelViewMatrix * vec4(vCam + d * tHit, 1.); gl_FragDepth = clamp(.5 * c.z / c.w + .5, 0., 1.); } else gl_FragDepth = .9999;
+  if (tHit > 0. && (tipo == 4 || uOpaco > .99)) { vec4 c = projectionMatrix * modelViewMatrix * vec4(vCam + d * tHit, 1.); gl_FragDepth = clamp(.5 * c.z / c.w + .5, 0., 1.); } else gl_FragDepth = .9999;
 }`;
 
 const tex3 = (datos, [x, y, z], filtro) => {
@@ -101,7 +106,8 @@ export class Volumen {
     this.u = Object.fromEntries(Object.entries({
       uVol: null, uBlo: null, uRel: null, uRelOn: false, uRelMarca: true, uLo: new THREE.Vector3(), uHi: new THREE.Vector3(1, 1, 1), uDim: new THREE.Vector3(1, 1, 1), uBDim: new THREE.Vector3(1, 1, 1),
       uA: new THREE.Matrix4(), uNor: new THREE.Matrix3(), uPlano: new THREE.Vector4(), uPlanoOn: false, uHueso: .4, uPiel: .2, uPaso: .0008,
-      uHuesoOn: true, uAireOn: false, uCorte: true, uPielModo: 1, uVent: new THREE.Vector2(.2, .6)
+      uHuesoOn: true, uAireOn: false, uCorte: true, uPielModo: 1, uVent: new THREE.Vector2(.2, .6), uOpaco: 1,
+      uEtiOn: false, uEti: null, uEtiM: new THREE.Matrix4(), uPal: Array.from({ length: 48 }, () => new THREE.Vector4(0, 0, 0, 0))
     }).map(([k, value]) => [k, { value }]));
     const g = new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5);
     this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, side: THREE.BackSide, transparent: true }));
@@ -118,7 +124,7 @@ export class Volumen {
     // textura → voxel → LPS (mm) → escena (m): x = izquierda, y = arriba, z = adelante
     const T = new THREE.Matrix4().set(X, 0, 0, -.5, 0, Y, 0, -.5, 0, 0, Z, -.5, 0, 0, 0, 1);
     const L = new THREE.Matrix4().set(...m, 0, 0, 0, 1), E = new THREE.Matrix4().set(.001, 0, 0, 0, 0, 0, .001, 0, 0, -.001, 0, 0, 0, 0, 0, 1);
-    const A = E.multiply(L).multiply(T), c = new THREE.Vector3(.5, .5, .5).applyMatrix4(A); A.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    this.aEscena = E.clone(); const A = E.multiply(L).multiply(T), c = new THREE.Vector3(.5, .5, .5).applyMatrix4(A); const alCentro = new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z); A.premultiply(alCentro); this.aEscena.premultiply(alCentro);   // LPS (mm) → escena (m)
     u.uA.value.copy(A); this.inv.copy(A).invert(); u.uNor.value.setFromMatrix4(this.inv).transpose();
     this.malla.matrix.copy(A); this.malla.visible = true;
     // tamaño y ejes: a qué dirección del paciente corresponde cada eje de la textura

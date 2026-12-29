@@ -9,17 +9,33 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 - Recorta con una caja de seis lados o con un plano libre, y muestra la imagen original en la cara de corte.
 - En el casco se usa con controles o con las manos. La realidad aumentada se prende y apaga desde el menú, si el casco lo permite.
 - Cierra huecos en el hueso fino hasta el tamaño elegido (0 a 8 mm) y marca en otro color lo rellenado, que es una estimación. Puede tapar orificios reales más chicos que ese tamaño.
+- Muestra estructuras segmentadas (ojos, nervio óptico, carótida interna, maxilar interna, senos, celdas del receso frontal) y el recorrido del drenaje del frontal, en 3D y sobre la cara de corte.
 - Abre series DICOM propias: `.zip`, archivos sueltos o carpeta (carpeta solo en computadora). Lee DICOM sin comprimir y JPEG sin pérdida.
 
 ## Archivos
 - `index.html`, `app.js`: pantalla y estado. `render.js`: trazado de rayos. `xr.js`: VR, manos y menú.
 - `volumen.js`: prepara el volumen. El canal G de la textura es una etiqueta por voxel (exterior, cuerpo, aire), pensado para sumar segmentación.
 - `relleno.js`: cierre de huecos óseos, en un trabajador aparte.
+- `segmentos.js`: estructuras y recorrido del drenaje. `segmentacion/segmentar.py`: las genera.
 - `dicom.js`: lectura de DICOM. `datos/`: estudios de muestra.
 
 Para probarlo en la computadora: `python3 -m http.server` en esta carpeta.
 
+## Segmentar un estudio propio
+Se hace en la computadora, sin subir el estudio. Hace falta Python 3.10 o más nuevo; la primera vez descarga unos 900 MB de modelos.
+
+    python3 -m venv entorno && . entorno/bin/activate
+    pip install -r segmentacion/requirements.txt
+    python segmentacion/segmentar.py CARPETA_DICOM estudio.vrseg
+
+Después, en el visor, se abre la carpeta DICOM y luego `estudio.vrseg` con **Abrir segmentación**.
+
+- **Modelos de [TotalSegmentator](https://github.com/wasserth/TotalSegmentator) (Apache 2.0):** ojos, nervio óptico, senos maxilares, base del frontal, carótida cervical.
+- **Cálculo propio sobre el aire:** celdas etmoidales, esfenoides, drenaje del frontal y celdas del receso. El drenaje es el camino con más aire entre el seno frontal y el meato medio. Cada celda se nombra anterior, posterior, medial o lateral según de qué lado de ese camino queda.
+- **Estimado, no medido:** carótida petrosa y paraselar, y maxilar interna. Sin contraste se trazan por referencias óseas.
+- **Límites:** no está validado contra segmentaciones manuales. Necesita senos aireados y cortes de 1 mm o menos para separar bien el receso.
+
 ## Datos de muestra
-CT-MR Brain y CBCT-MR Head de [3D Slicer](https://github.com/Slicer/Slicer/blob/main/Modules/Scripted/SampleData/SampleData.py), donados por las personas estudiadas para uso sin restricciones. Fueron remuestreados y convertidos a 8 bits.
+CT-MR Brain y CBCT-MR Head de [3D Slicer](https://github.com/Slicer/Slicer/blob/main/Modules/Scripted/SampleData/SampleData.py), donados por las personas estudiadas para uso sin restricciones. La segmentación de la TC de cabeza se generó con `segmentar.py`. Fueron remuestreados y convertidos a 8 bits.
 
 Herramienta de docencia y planificación visual. No sirve para diagnóstico ni para navegación quirúrgica.

@@ -17,7 +17,9 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   const g = lienzo.getContext('2d'), tex = new THREE.CanvasTexture(lienzo); tex.colorSpace = THREE.SRGBColorSpace;
   const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .482), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
   const ct = () => A.estudio?.modalidad === 'CT';
-  const BOT = [
+  const armar = l => l.map(([t, on, acc, hab = () => true, arg, color], i, l) => ({ t, on, acc, hab, arg, color, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 90, w: i === l.length - 1 && i % 2 === 0 ? 672 : 330, h: 80 }));
+  const conSeg = () => A.seg.grupos.length > 0;
+  const PRINCIPAL = armar([
     [() => 'Hueso', () => A.ver.hueso && ct(), 'hueso', ct], [() => A.textoPiel(), () => A.ver.piel > 0, 'piel'],
     [() => 'Vías aéreas', () => A.ver.aire && ct(), 'aire', ct], [() => 'Imagen en el corte', () => A.ver.corte, 'corte'],
     [() => 'Hueso: menos umbral', () => false, 'umbral', ct, -50], [() => 'Hueso: más umbral', () => false, 'umbral', ct, 50],
@@ -25,15 +27,25 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     [() => 'Plano de corte', () => plano.visible, 'plano'], [() => 'Cortar con la mano', () => A.seguirMano, 'mano'],
     [() => 'Invertir lado', () => false, 'invertir'], [() => 'Tamaño real', () => Math.abs(grupo.scale.x - 1) < .005, 'real'],
     [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset'],
+    [() => 'Estructuras', () => false, 'pagina', conSeg, 1], [() => `Hueso al ${Math.round(A.ver.opaco * 100)} %`, () => A.ver.opaco < 1, 'opaco'],
     [() => puedeAR ? `Realidad aumentada: ${ar ? 'prendida' : 'apagada'}` : 'Realidad aumentada: no disponible', () => ar, 'ar', () => puedeAR]
-  ].map(([t, on, acc, hab = () => true, arg], i, l) => ({ t, on, acc, hab, arg, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 102, w: i === l.length - 1 && i % 2 === 0 ? 672 : 330, h: 90 }));
+  ]);
+  // segunda página: una tecla por estructura
+  let pagina = 0, BOT = PRINCIPAL, deCab = null, SEGUNDA = [];
+  A.acc.pagina = n => { pagina = n; };
+  function elegirPagina() {
+    if (deCab !== A.seg.cab) { deCab = A.seg.cab; pagina = 0; SEGUNDA = armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Solo drenaje frontal', () => false, 'soloDrenaje'],
+      ...A.seg.grupos.slice(0, 16).map((g, i) => [() => g.nombre + (g.estimada ? ' *' : ''), () => g.ver, 'grupo', undefined, i, g.color])]); }
+    BOT = pagina ? SEGUNDA : PRINCIPAL;
+  }
   let encima = -1, ultimo = '';
   function dibujar() {
+    elegirPagina();
     const cab = A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = `${ct() ? `Hueso ${A.ver.huesoHU} UH · ${A.calculando ? 'Calculando' : A.ver.relleno ? `Huecos ${String(A.ver.relleno).replace('.', ',')} mm` : 'Huecos sin cerrar'} · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
-    const k = cab + sub + encima + BOT.map(b => b.t() + b.on() + b.hab()).join(); if (k === ultimo) return; ultimo = k;
+    const k = pagina + cab + sub + encima + BOT.map(b => b.t() + b.on() + b.hab()).join(); if (k === ultimo) return; ultimo = k;
     g.fillStyle = '#1d3238'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.fillStyle = '#eef5f4'; g.font = '700 32px system-ui'; g.fillText(cab, 28, 56, W - 56); g.fillStyle = '#a9c0c3'; g.font = '26px system-ui'; g.fillText(sub, 28, 98, W - 56);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px system-ui';
-    BOT.forEach((b, i) => { const on = b.on(), h = b.hab(); g.globalAlpha = h ? 1 : .4; g.fillStyle = on ? '#eef5f4' : i === encima ? '#3f646d' : '#294349'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fill(); if (i === encima) { g.lineWidth = 5; g.strokeStyle = '#f2b13c'; g.stroke(); } g.fillStyle = on ? '#15262b' : '#eef5f4'; g.fillText(b.t(), b.x + b.w / 2, b.y + b.h / 2, b.w - 20); });
+    BOT.forEach((b, i) => { const on = b.on(), h = b.hab(); g.globalAlpha = h ? 1 : .4; g.fillStyle = on ? '#eef5f4' : i === encima ? '#3f646d' : '#294349'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fill(); if (i === encima) { g.lineWidth = 5; g.strokeStyle = '#f2b13c'; g.stroke(); } g.fillStyle = on ? '#15262b' : '#eef5f4'; if (b.color) { g.fillStyle = b.color; g.beginPath(); g.arc(b.x + 26, b.y + b.h / 2, 11, 0, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = '#0008'; g.stroke(); g.fillStyle = on ? '#15262b' : '#eef5f4'; } g.fillText(b.t(), b.x + b.w / 2 + (b.color ? 14 : 0), b.y + b.h / 2, b.w - (b.color ? 62 : 20)); });
     g.globalAlpha = 1; g.textBaseline = 'alphabetic'; tex.needsUpdate = true;
   }
 
@@ -172,6 +184,6 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     hayAR = await ok('immersive-ar'); const vr = hayAR || await ok('immersive-vr'); boton.disabled = !vr; botonAR.hidden = !hayAR;
     nota.textContent = vr ? 'Ponete el casco y tocá el botón. Podés usar los controles o las manos.' + (hayAR ? ' Adentro, el menú prende y apaga la realidad aumentada.' : '') : 'Para verlo en VR, abrí esta página desde el navegador del Oculus.';
   })();
-  Object.assign(A, { xrF: F, xrMenu: menu, xrBot: BOT });
+  Object.assign(A, { xrF: F, xrMenu: menu, xrBot: () => BOT });
   return { cuadro };
 }

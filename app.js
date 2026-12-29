@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { prepararVolumen } from './volumen.js';
 import { leerDicom } from './dicom.js';
 import { Volumen } from './render.js';
+import { Segmentos, leerSeg } from './segmentos.js';
 import { iniciarXR } from './xr.js';
 
 const $ = i => document.getElementById(i), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -18,6 +19,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 3));
 
 // grupo = la cabeza en el espacio (1 unidad = 1 m, escala 1 = tamaño real)
 const grupo = new THREE.Group(), vol = new Volumen(); grupo.add(vol.malla); scene.add(grupo);
+const seg = new Segmentos(vol, grupo);
 const CENTRO = V3(0, 1.25, -.55); grupo.position.copy(CENTRO);
 const orb = new OrbitControls(camera, renderer.domElement); orb.enableDamping = true; orb.dampingFactor = .12;
 
@@ -37,8 +39,8 @@ const asas = [0, 1, 2].flatMap(eje => [0, 1].map(lado => { const m = esfera(.009
 const marco = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5)), new THREE.LineBasicMaterial({ color: 0x8fb3b8, transparent: true, opacity: .5 }));
 marco.matrixAutoUpdate = false; caja.add(marco);
 
-const A = { grupo, vol, plano, mango, caja, asas, scene, camera, renderer, orb, CENTRO, CASCO, estudio: null, estudios: [], seguirMano: false, signoMano: 1, cambios: new Set() };
-A.ver = { hueso: true, piel: 1, aire: false, corte: true, huesoHU: 300, centro: 300, ancho: 2000, relleno: 0, aireLibre: true, marca: true };
+const A = { grupo, vol, seg, plano, mango, caja, asas, scene, camera, renderer, orb, CENTRO, CASCO, estudio: null, estudios: [], seguirMano: false, signoMano: 1, cambios: new Set() };
+A.ver = { hueso: true, piel: 1, aire: false, corte: true, huesoHU: 300, centro: 300, ancho: 2000, relleno: 0, aireLibre: true, marca: true, opaco: 1 };
 
 const norm = v => (v - A.estudio.lo) / (A.estudio.hi - A.estudio.lo);
 A.lim = (eje, lado, v) => {                                                // v en [0,1] de la textura
@@ -54,7 +56,7 @@ A.pintar = () => {
   if (!A.estudio) return; const u = vol.u, v = A.ver, ct = A.estudio.modalidad === 'CT';
   u.uHuesoOn.value = v.hueso && ct; u.uAireOn.value = v.aire && ct; u.uPielModo.value = v.piel; u.uCorte.value = v.corte;
   u.uHueso.value = norm(v.huesoHU); u.uPiel.value = A.estudio.piel / 255; u.uVent.value.set(norm(v.centro - v.ancho / 2), norm(v.centro + v.ancho / 2));
-  u.uRelMarca.value = v.marca; pedirRelleno();
+  u.uOpaco.value = v.opaco; u.uRelMarca.value = v.marca; pedirRelleno();
   const lo = u.uLo.value, hi = u.uHi.value;
   for (const a of asas) { const { eje, lado } = a.userData, p = lo.clone().add(hi).multiplyScalar(.5); p.setComponent(eje, (lado ? hi : lo).getComponent(eje)); a.position.copy(p.applyMatrix4(u.uA.value)); }
   marco.matrix.copy(u.uA.value).multiply(new THREE.Matrix4().makeTranslation(lo.x, lo.y, lo.z)).multiply(new THREE.Matrix4().makeScale(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)); marco.matrixWorldNeedsUpdate = true;
@@ -85,6 +87,10 @@ A.acc = {
   umbral(d) { A.ver.huesoHU = THREE.MathUtils.clamp(A.ver.huesoHU + d, 100, 1500); A.pintar(); },
   relleno(d) { A.ver.relleno = THREE.MathUtils.clamp(A.ver.relleno + d, 0, 8); A.pintar(); },
   aireLibre() { A.ver.aireLibre = !A.ver.aireLibre; A.pintar(); },
+  opaco() { A.ver.opaco = A.ver.opaco > .9 ? .3 : A.ver.opaco > .2 ? .1 : 1; A.pintar(); },
+  grupo(i) { const g = seg.grupos[i]; if (g) { g.ver = !g.ver; seg.aplicar(); A.pintar(); } },
+  todas() { const v = seg.grupos.some(g => !g.ver); seg.grupos.forEach(g => { g.ver = v; }); seg.aplicar(); A.pintar(); },
+  soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
   marca() { A.ver.marca = !A.ver.marca; A.pintar(); },
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
   mano() { A.seguirMano = !A.seguirMano; if (A.seguirMano) { plano.visible = true; A.signoMano = 0; } A.pintar(); },
@@ -109,6 +115,22 @@ $('bAireLibre').onclick = A.acc.aireLibre; $('bMarca').onclick = A.acc.marca; $(
 $('hueso').oninput = e => { A.ver.huesoHU = +e.target.value; A.pintar(); };
 $('centro').oninput = e => { A.ver.centro = +e.target.value; A.pintar(); }; $('ancho').oninput = e => { A.ver.ancho = +e.target.value; A.pintar(); };
 for (const i of ['pos', 'giro', 'inc']) $(i).oninput = () => { plano.visible = true; moverPlano(); A.pintar(); };
+$('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje;
+function armarGrupos() {
+  $('grupos').replaceChildren(...seg.grupos.map((g, i) => {
+    const b = document.createElement('button'), c = document.createElement('i'); c.style.background = g.color; b.append(c, g.nombre + (g.estimada ? ' *' : '')); b.onclick = () => A.acc.grupo(i); b.dataset.i = i; return b;
+  }));
+  const n = seg.cab, t = []; if (n) {
+    for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso: no hay aire continuo)' : ''}.`); }
+    const falta = ['Celdas anteriores', 'Celdas posteriores', 'Celdas mediales', 'Celdas laterales'].filter(x => !seg.grupos.some(g => g.nombre === x)); if (falta.length) t.push(`No se separaron: ${falta.join(', ').toLowerCase()}.`);
+    t.push(...n.avisos);
+  }
+  $('resumenSeg').replaceChildren(...t.map(x => { const li = document.createElement('li'); li.textContent = x; return li; }));
+}
+async function cargarSeg(blob, propia) {
+  const s = await leerSeg(blob); if (!seg.coincide(s)) throw new Error('Esa segmentación no corresponde a este estudio.');
+  seg.poner(s); Object.assign(A.ver, { opaco: .3, piel: 0 }); armarGrupos(); A.pintar(); if (propia) estado('');
+}
 function armarEjes() {
   // nombra cada eje de la textura según la dirección del paciente
   const NOM = [['Derecha', 'Izquierda'], ['Abajo', 'Arriba'], ['Atrás', 'Adelante']]; $('ejes').replaceChildren();
@@ -129,6 +151,7 @@ A.cambios.add(() => {
   press($('bHueso'), v.hueso && ct); press($('bPiel'), v.piel > 0); $('bPiel').textContent = PIEL[v.piel]; press($('bAire'), v.aire && ct); press($('bCorte'), v.corte); press($('bPlano'), plano.visible);
   $('bHueso').disabled = $('bAire').disabled = !ct; $('lHueso').hidden = !ct; $('lHueso').style.display = ct ? '' : 'none';
   $('sRelleno').hidden = !ct; $('sRelleno').style.display = ct ? '' : 'none'; $('relleno').value = v.relleno; $('oRelleno').textContent = (v.relleno ? String(v.relleno).replace('.', ',') + ' mm' : 'Apagado') + (A.calculando ? ' · calculando' : ''); press($('bAireLibre'), v.aireLibre); press($('bMarca'), v.marca);
+  $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
   $('hueso').value = v.huesoHU; $('oHueso').textContent = v.huesoHU + ' UH'; $('centro').value = v.centro; $('ancho').value = v.ancho; $('oCentro').textContent = v.centro + un; $('oAncho').textContent = v.ancho + un;
 });
 
@@ -149,22 +172,29 @@ async function abrir(e, archivos) {
     if (archivos) estado('Abriendo los archivos');
     const bruto = archivos ? await leerDicom(archivos, { max: MAX, avance: estado }) : await bajar(e);
     const p = await prepararVolumen(bruto, { max: MAX, avance: estado }); estado('Subiendo a la placa de video');
-    vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p);
+    seg.quitar(); A.ver.opaco = 1; vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p);
     if (archivos) A.estudios = [...A.estudios.filter(x => x.id !== 'propio')];
     const ct = p.modalidad === 'CT', w = p.hi - p.lo; Object.assign(A.ver, { hueso: true, piel: ct ? 1 : 2, aire: false, corte: true, huesoHU: 300 }, ct ? { centro: 300, ancho: 2000 } : { centro: Math.round(p.lo + w * .3), ancho: Math.round(w * .6) });
     for (const [i, a, b] of ct ? [['centro', -600, 1200], ['ancho', 100, 3200]] : [['centro', Math.round(p.lo), Math.round(p.hi)], ['ancho', Math.max(1, Math.round(w * .05)), Math.round(w * 1.5)]]) Object.assign($(i), { min: a, max: b, step: ct ? 10 : Math.max(1, Math.round(w / 200)) });
     vol.u.uPaso.value = vol.paso * (MOVIL ? 1.3 : .8); armarEjes(); A.acc.reset();
+    armarGrupos();
     $('detalle').textContent = p.detalle; $('credito').textContent = p.credito || '';
     let o = [...$('estudio').options].find(x => x.value === 'propio'); if (archivos) { if (!o) { o = new Option('', 'propio'); $('estudio').add(o); } o.textContent = p.nombre; } else o?.remove();
-    $('estudio').value = p.id; estado(p.aviso ? 'Atención: en la serie faltan cortes o la separación no es pareja.' : ''); 
+    $('estudio').value = p.id; estado(p.aviso ? 'Atención: en la serie faltan cortes o la separación no es pareja.' : '');
+    if (p.segmentacion) { estado('Cargando la segmentación'); const r = await fetch(p.segmentacion); if (!r.ok) throw new Error('No se pudo descargar la segmentación.'); await cargarSeg(await r.blob()); estado(''); }
   } catch (err) { console.error(err); estado(err.message || 'No se pudo abrir el estudio.', true); if (A.estudio) $('estudio').value = A.estudio.id; }
   ocupado = A.cargando = false; document.querySelectorAll('#estudio,#zip,#carpeta').forEach(x => x.disabled = false);
 }
 A.abrir = abrir;
 $('estudio').onchange = e => { const s = A.estudios.find(x => x.id === e.target.value); if (s) abrir(s); };
-for (const i of ['zip', 'carpeta']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) abrir(null, f); };
+async function recibir(f) {                                                 // DICOM y, si viene, su segmentación
+  const s = f.find(x => /\.vrseg$/i.test(x.name)), d = f.filter(x => !/\.vrseg$/i.test(x.name));
+  if (d.length) await abrir(null, d);
+  if (s && !ocupado) try { await cargarSeg(s, true); } catch (e) { console.error(e); estado(e.message, true); }
+}
+for (const i of ['zip', 'carpeta', 'vrseg']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) recibir(f); };
 if (CASCO || !('webkitdirectory' in $('carpeta'))) $('lblCarpeta').hidden = MOVIL, $('lblCarpeta').style.display = MOVIL ? 'none' : '';
-addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = [...e.dataTransfer.files]; if (f.length) abrir(null, f); });
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = [...e.dataTransfer.files]; if (f.length) recibir(f); });
 
 // --- Cuadro a cuadro ---
 let sucio = 0, escalaPix = Math.min(devicePixelRatio, 1.5);
@@ -177,7 +207,7 @@ renderer.setAnimationLoop((t, frame) => {
   if (renderer.xr.isPresenting) xr.cuadro(dt, frame);
   else { orb.update(); lento = lento * .9 + dt * .1; if (lento > .06 && escalaPix > .6 && ++sucio > 40) { escalaPix *= .8; sucio = 0; tamano(); } }
   if (A.cargando && !renderer.xr.isPresenting) return;                       // mientras carga, todo el tiempo es para leer
-  renderer.render(scene, camera);
+  seg.cuadro(t); renderer.render(scene, camera);
 });
 try {
   A.estudios = await (await fetch('datos/estudios.json')).json();
