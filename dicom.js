@@ -1,6 +1,5 @@
 // Lectura local de una serie DICOM (carpeta, archivos sueltos o .zip). Nada sale del dispositivo.
 import { tick } from './volumen.js';
-const CDN = 'https://cdn.jsdelivr.net/npm/';
 const guion = src => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector DICOM. Revisá la conexión.')); document.head.append(s); });
 const CRUDO = ['1.2.840.10008.1.2', '1.2.840.10008.1.2.1'], SIN_PERDIDA = ['1.2.840.10008.1.2.4.57', '1.2.840.10008.1.2.4.70'];
 
@@ -8,7 +7,7 @@ async function* leer(archivos) {
   for (const f of archivos) {
     const n = f.name.toLowerCase();
     if (n.endsWith('.zip')) {
-      if (!window.JSZip) await guion(CDN + 'jszip@3.10.1/dist/jszip.min.js');
+      if (!window.JSZip) await guion('lib/jszip.min.js');
       const z = await JSZip.loadAsync(await f.arrayBuffer());
       const l = Object.values(z.files).filter(x => !x.dir && !x.name.startsWith('__MACOSX'));
       for (let i = 0; i < l.length; i += 16) yield* await Promise.all(l.slice(i, i + 16).map(x => x.async('uint8array')));
@@ -18,7 +17,7 @@ async function* leer(archivos) {
 const nums = (d, t) => (d.string(t) || '').split('\\').map(Number);
 
 export async function leerDicom(archivos, { max = 40e6, avance = () => {} } = {}) {
-  if (!window.dicomParser) await guion(CDN + 'dicom-parser@1.8.21/dist/dicomParser.min.js');
+  if (!window.dicomParser) await guion('lib/dicomParser.min.js');
   const series = new Map(); let n = 0, comprimidos = 0, multi = 0, Dec = null;
   for await (const b of leer(archivos)) {
     if (++n % 15 === 0) { avance(`Leyendo archivos: ${n}`); await tick(); }
@@ -31,7 +30,7 @@ export async function leerDicom(archivos, { max = 40e6, avance = () => {} } = {}
     const ts = (d.string('x00020010') || CRUDO[0]).trim(); let raw;
     if (CRUDO.includes(ts)) raw = b.slice(px.dataOffset, px.dataOffset + N * bits / 8);
     else if (SIN_PERDIDA.includes(ts)) {
-      Dec ||= (await import(CDN + 'jpeg-lossless-decoder-js@2.1.2/release/lossless.js')).Decoder;
+      Dec ||= (await import('./lib/lossless.js')).Decoder;
       try { const fr = dicomParser.readEncapsulatedPixelDataFromFragments(d, px, 0, px.fragments.length); raw = new Uint8Array(new Dec().decompress(fr.buffer, fr.byteOffset, fr.length)).slice(0, N * bits / 8); } catch { comprimidos++; continue; }
     } else { comprimidos++; continue; }
     if (raw.length < N * bits / 8) continue;
