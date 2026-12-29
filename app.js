@@ -4,6 +4,7 @@ import { prepararVolumen } from './volumen.js';
 import { leerDicom } from './dicom.js';
 import { Volumen } from './render.js';
 import { Segmentos, leerSeg } from './segmentos.js';
+import { iniciarBoton } from './botonseg.js';
 import { iniciarXR } from './xr.js';
 
 const $ = i => document.getElementById(i), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -131,6 +132,7 @@ async function cargarSeg(blob, propia) {
   const s = await leerSeg(blob); if (!seg.coincide(s)) throw new Error('Esa segmentación no corresponde a este estudio.');
   seg.poner(s); Object.assign(A.ver, { opaco: .3, piel: 0 }); armarGrupos(); A.pintar(); if (propia) estado('');
 }
+const boton = iniciarBoton(A, { $, cargarSeg, movil: MOVIL });
 function armarEjes() {
   // nombra cada eje de la textura según la dirección del paciente
   const NOM = [['Derecha', 'Izquierda'], ['Abajo', 'Arriba'], ['Atrás', 'Adelante']]; $('ejes').replaceChildren();
@@ -151,7 +153,7 @@ A.cambios.add(() => {
   press($('bHueso'), v.hueso && ct); press($('bPiel'), v.piel > 0); $('bPiel').textContent = PIEL[v.piel]; press($('bAire'), v.aire && ct); press($('bCorte'), v.corte); press($('bPlano'), plano.visible);
   $('bHueso').disabled = $('bAire').disabled = !ct; $('lHueso').hidden = !ct; $('lHueso').style.display = ct ? '' : 'none';
   $('sRelleno').hidden = !ct; $('sRelleno').style.display = ct ? '' : 'none'; $('relleno').value = v.relleno; $('oRelleno').textContent = (v.relleno ? String(v.relleno).replace('.', ',') + ' mm' : 'Apagado') + (A.calculando ? ' · calculando' : ''); press($('bAireLibre'), v.aireLibre); press($('bMarca'), v.marca);
-  $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
+  boton.pintar(); $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
   $('hueso').value = v.huesoHU; $('oHueso').textContent = v.huesoHU + ' UH'; $('centro').value = v.centro; $('ancho').value = v.ancho; $('oCentro').textContent = v.centro + un; $('oAncho').textContent = v.ancho + un;
 });
 
@@ -171,8 +173,8 @@ async function abrir(e, archivos) {
   try {
     if (archivos) estado('Abriendo los archivos');
     const bruto = archivos ? await leerDicom(archivos, { max: MAX, avance: estado }) : await bajar(e);
-    const p = await prepararVolumen(bruto, { max: MAX, avance: estado }); estado('Subiendo a la placa de video');
-    seg.quitar(); A.ver.opaco = 1; vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p);
+    const crudo = { ...bruto }; const p = await prepararVolumen(bruto, { max: MAX, avance: estado }); estado('Subiendo a la placa de video');
+    boton.estudio(null); seg.quitar(); A.ver.opaco = 1; vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p); boton.estudio(crudo);
     if (archivos) A.estudios = [...A.estudios.filter(x => x.id !== 'propio')];
     const ct = p.modalidad === 'CT', w = p.hi - p.lo; Object.assign(A.ver, { hueso: true, piel: ct ? 1 : 2, aire: false, corte: true, huesoHU: 300 }, ct ? { centro: 300, ancho: 2000 } : { centro: Math.round(p.lo + w * .3), ancho: Math.round(w * .6) });
     for (const [i, a, b] of ct ? [['centro', -600, 1200], ['ancho', 100, 3200]] : [['centro', Math.round(p.lo), Math.round(p.hi)], ['ancho', Math.max(1, Math.round(w * .05)), Math.round(w * 1.5)]]) Object.assign($(i), { min: a, max: b, step: ct ? 10 : Math.max(1, Math.round(w / 200)) });

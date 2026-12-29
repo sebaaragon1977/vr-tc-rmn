@@ -16,21 +16,21 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 - `index.html`, `app.js`: pantalla y estado. `render.js`: trazado de rayos. `xr.js`: VR, manos y menú.
 - `volumen.js`: prepara el volumen. El canal G de la textura es una etiqueta por voxel (exterior, cuerpo, aire), pensado para sumar segmentación.
 - `relleno.js`: cierre de huecos óseos, en un trabajador aparte.
-- `segmentos.js`: estructuras y recorrido del drenaje. `segmentacion/segmentar.py`: las genera.
+- `segmentos.js`: estructuras y recorrido del drenaje. `botonseg.js`, `segmentador.js`: botón Segmentar.
+- `segmentacion/nucleo.py`: el cálculo, compartido por el botón y `segmentar.py`. `segmentacion/exportar.py`: pasa las redes a `modelos/`.
 - `dicom.js`: lectura de DICOM. `datos/`: estudios de muestra.
 
 Para probarlo en la computadora: `python3 -m http.server` en esta carpeta.
 
 ## Segmentar un estudio propio
-Se hace en la computadora, sin subir el estudio. Hace falta Python 3.10 o más nuevo; la primera vez descarga unos 900 MB de modelos.
+En la computadora, con Google Chrome: se abre la carpeta DICOM y se toca **Segmentar y buscar el drenaje frontal**. El cálculo corre en el navegador, sobre la placa de video; el estudio no se sube. La primera vez descarga unos 190 MB de modelos y programa. El resultado se guarda con **Guardar para el Oculus** y en el casco se abre junto con el estudio.
 
-    python3 -m venv entorno && . entorno/bin/activate
+También se puede hacer sin navegador, con Python 3.10 o más nuevo:
+
     pip install -r segmentacion/requirements.txt
     python segmentacion/segmentar.py CARPETA_DICOM estudio.vrseg
 
-Después, en el visor, se abre la carpeta DICOM y luego `estudio.vrseg` con **Abrir segmentación**.
-
-- **Modelos de [TotalSegmentator](https://github.com/wasserth/TotalSegmentator) (Apache 2.0):** ojos, nervio óptico, senos maxilares, base del frontal, carótida cervical.
+- **Modelos de [TotalSegmentator](https://github.com/wasserth/TotalSegmentator) (Apache 2.0, reducidos a 8 bits):** ojos, nervio óptico, senos maxilares, base del frontal, carótida cervical.
 - **Cálculo propio sobre el aire:** celdas etmoidales, esfenoides, drenaje del frontal y celdas del receso. El drenaje es el camino con más aire entre el seno frontal y el meato medio. Cada celda se nombra anterior, posterior, medial o lateral según de qué lado de ese camino queda.
 - **Estimado, no medido:** carótida petrosa y paraselar, y maxilar interna. Sin contraste se trazan por referencias óseas.
 - **Límites:** no está validado contra segmentaciones manuales. Necesita senos aireados y cortes de 1 mm o menos para separar bien el receso.
