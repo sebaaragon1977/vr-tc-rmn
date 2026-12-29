@@ -86,11 +86,11 @@ var r=V(S[o]);for(var i=0u;i<${I}u;i++){r+=W[w+i]*A[v+i];}R[((p.z*${o.y}u+p.y)*$
     const salto = [];
     for (let e = 0; e < 6; e++) for (let c = 0; c < 2; c++) { const o = await this.conv(2 * e + c, a, F[e], c ? undefined : PASO[e]); if (c || !e) this.soltar(a); a = o; if (c && e < 5) salto.push(o); }
     for (let j = 0; j < 5; j++) { const u = await this.subir(j, a); this.soltar(a); const s = salto.pop(), o = await this.conv(13 + 3 * j, u, F[4 - j], undefined, s); this.soltar(u); this.soltar(s); a = await this.conv(14 + 3 * j, o, F[4 - j]); this.soltar(o); }
-    const r = this.tomar(4 * n * K), si = this.clases, no = [...Array(this.total).keys()].filter(i => !si.includes(i)), l = i => `L[${i >> 2}][${i & 3}]`;
+    const r = this.tomar(4 * n * K), si = this.clases.map(c => [c].flat()), no = [...Array(this.total).keys()].filter(i => !si.flat().includes(i)), l = i => `L[${i >> 2}][${i & 3}]`, mayor = g => g.map(l).reduce((a, b) => `max(${a},${b})`);   // cada clase pedida puede ser un grupo
     await this.correr(`@group(0)@binding(1)var<storage,read_write> R:array<f32>;@group(0)@binding(2)var<storage> W:array<M>;@group(0)@binding(3)var<storage> A:array<V>;@group(0)@binding(4)var<storage> S:array<vec4f>;
 WG fn main(@builtin(global_invocation_id) g:vec3u){let z=g.z+z0.x;if(g.x>=${X}u||g.y>=${y}u||z>=${z}u){return;}let v=(z*${y}u+g.y)*${X}u+g.x;var L:array<vec4f,${G}>;
 for(var o=0u;o<${G}u;o++){var r=vec4f();for(var i=0u;i<8u;i++){r+=vec4f(W[o*8u+i]*A[v*8u+i]);}L[o]=r+S[o];}
-var m=${l(no[0])};${no.slice(1).map(i => `m=max(m,${l(i)});`).join('')}R[v]=m;${si.map((c, i) => `R[v+${(i + 1) * n}u]=${l(c)};`).join('')}}`, [r, this.pesos[27], a, this.sesgos[5]], [X, y, z], [4, 4, 4], n * 32 * this.total);
+R[v]=${mayor(no)};${si.map((c, i) => `R[v+${(i + 1) * n}u]=${mayor(c)};`).join('')}}`, [r, this.pesos[27], a, this.sesgos[5]], [X, y, z], [4, 4, 4], n * 32 * this.total);
     this.soltar(a); const s = d.createBuffer({ size: r.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder(); e.copyBufferToBuffer(r, 0, s, 0, r.size); d.queue.submit([e.finish()]);
     for (let i = 0; i < 2; i++) { const x = await d.popErrorScope(); if (x) { s.destroy(); throw new Error((x instanceof GPUOutOfMemoryError ? 'out of memory: ' : 'WebGPU: ') + x.message); } }
     await s.mapAsync(GPUMapMode.READ); if (this.perdida) throw new Error('device lost: ' + this.perdida); const o = new Float32Array(s.getMappedRange()).slice(); s.destroy(); this.soltar(r); return o;

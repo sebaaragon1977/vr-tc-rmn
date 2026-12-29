@@ -85,7 +85,7 @@ export class Segmentos {
     for (const e of s.estructuras) {
       const q = new Uint16Array(s.datos, s.base + e.v[0], e.v[1]), P = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const a = i % 3; P[i] = e.lo[a] + q[i] / 65535 * (e.hi[a] - e.lo[a]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(s.datos, s.base + e.c[0], e.c[1]), 1)); g.computeVertexNormals();
-      const aire = AIRE.has(e.clave.replace(/_(izq|der)$/, '')), color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : 1)); m.renderOrder = aire ? 8 : 1; m.name = e.clave; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
+      const aire = AIRE.has(e.clave.replace(/(_vel)?_(izq|der)$/, '')), color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : 1)); m.renderOrder = aire ? 8 : 1; m.name = e.clave; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
       const k = G(e.grupo, '#' + e.color, e.confianza); k.mallas.push(m); k.ids.push(e.id); if (e.confianza === 'estimada') k.estimada = true;
       u.uPal.value[e.id].set((color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255, 1);
     }

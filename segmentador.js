@@ -19,7 +19,7 @@ let gpu = null, sesion = null, actual = '';
 async function red(nombre) {
   if (actual === nombre) return sesion;
   sesion?.cerrar(); sesion = null; actual = '';
-  const [pesos, m] = await Promise.all([bajar(`modelos/${nombre}.bin`, n => decir('modelo:' + nombre, n, 30.8e6)), bajar(`modelos/${nombre}.json`)]);
+  const [pesos, m] = await Promise.all([bajar(`modelos/${nombre}.bin`, n => decir('modelo:' + nombre, n, 30.8e6)), fetch(raiz + `modelos/${nombre}.json`, { cache: 'no-cache' }).then(r => r.arrayBuffer())]);
   sesion = new Red(gpu, pesos, JSON.parse(new TextDecoder().decode(m))); actual = nombre; return sesion;
 }
 

@@ -32,6 +32,7 @@ También se puede hacer sin navegador, con Python 3.10 o más nuevo:
 
 - **Modelos de [TotalSegmentator](https://github.com/wasserth/TotalSegmentator) (Apache 2.0, reducidos a 8 bits):** ojos, nervio óptico, senos maxilares, base del frontal, carótida cervical.
 - **Cálculo propio sobre el aire:** celdas etmoidales, esfenoides, drenaje del frontal y celdas del receso. El drenaje es el camino con más aire entre el seno frontal y el meato medio. Cada celda se nombra anterior, posterior, medial o lateral según de qué lado de ese camino queda.
+- **Celdas y senos velados:** sin aire, se buscan los compartimientos de partes blandas rodeados de pared ósea; el maxilar y el frontal salen del contorno de la red. Se muestran en un tono más oscuro. Probado solo con celdas veladas de forma simulada.
 - **Estimado, no medido:** carótida petrosa y paraselar, y maxilar interna. Sin contraste se trazan por referencias óseas.
 - **Límites:** no está validado contra segmentaciones manuales. Necesita senos aireados y cortes de 1 mm o menos para separar bien el receso.
 

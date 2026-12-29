@@ -44,8 +44,8 @@ def cargar(nombre):
     p.initialize_from_trained_model_folder(glob.glob(str(MODELOS / carp / '*__3d*'))[0], use_folds=(0,), checkpoint_name='checkpoint_final.pth')
     m = p.network; m.load_state_dict(p.list_of_parameters[0]); m.eval(); m.decoder.deep_supervision = False
     class Reducida(torch.nn.Module):
-        def __init__(s): super().__init__(); s.m = m; r = nucleo.REDES[nombre]; s.si = list(r['clases']); s.no = [i for i in range(r['total']) if i not in r['clases']]
-        def forward(s, x): y = s.m(x); return torch.cat([y[:, s.no].amax(1, keepdim=True), y[:, s.si]], 1)
+        def __init__(s): super().__init__(); s.m = m; r = nucleo.REDES[nombre]; s.si = [[c] if isinstance(c, int) else list(c) for c in r['clases']]; s.no = [i for i in range(r['total']) if i not in sum(s.si, [])]
+        def forward(s, x): y = s.m(x); return torch.cat([y[:, g].amax(1, keepdim=True) for g in [s.no] + s.si], 1)
     return Reducida()
 
 def main():

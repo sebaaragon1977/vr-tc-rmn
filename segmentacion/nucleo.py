@@ -2,8 +2,10 @@
 Solo depende de numpy, scipy y scikit-image. Las redes se corren afuera: `correr(red, parche)` devuelve una matriz (clases, z, y, x)."""
 import gzip, json, struct
 import numpy as np, scipy.ndimage as nd
+from skimage.feature import peak_local_max
 from skimage.graph import MCP_Geometric
 from skimage.measure import marching_cubes
+from skimage.morphology import convex_hull_image
 from skimage.segmentation import watershed
 
 class Aviso(Exception): pass                                                   # error que se le muestra a la persona
@@ -13,7 +15,7 @@ class Aviso(Exception): pass                                                   #
 REDES = {
     'cavidades': dict(espaciado=(1., .75, .75), norma=(-1024., 822., -304.76422640124446, 441.19350785444936), clases=(11, 14, 15), total=20, caja=None),
     'vasos': dict(espaciado=(1., .75, .75), norma=(-1021., 1901., 380.5330101935257, 628.3289942901748), clases=(9, 10), total=13, caja=((-52, 52), (-72, 0), (-35, 38))),
-    'orbita': dict(espaciado=(.85, .4725, .4725), norma=(-46., 2050., 775.4966430664062, 490.29779052734375), clases=(2, 10, 11, 19), total=20, caja=((-62, 62), (-50, 48), (0, 58))),
+    'orbita': dict(espaciado=(.85, .4725, .4725), norma=(-46., 2050., 775.4966430664062, 490.29779052734375), clases=(2, 10, 11, 19, (3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18)), total=20, caja=((-62, 62), (-50, 48), (0, 58))),
     'senos': dict(espaciado=(.5, .5, .5), norma=(-1000., 1736., 119.96784973144531, 413.06195068359375), clases=(1, 5, 6), total=8, caja=((-62, 62), (-72, 48), (-35, 70)))}
 PARCHE = (80, 128, 128)
 
@@ -40,7 +42,7 @@ async def red(nombre, c, esp, correr, avance, parche=PARCHE):
         S[(slice(None),) + s] += (await correr(nombre, np.ascontiguousarray(x[s]))) * G; W[s] += G
     S /= W; S = S[(slice(None),) + tuple(slice(i, i + n) for i, n in zip(ini, forma))]
     mejor = _zoom(S[0], orig); out = np.zeros(orig, np.uint8)
-    for k, cl in enumerate(r['clases']): z = _zoom(S[k + 1], orig); m = z > mejor; out[m] = cl; mejor[m] = z[m]
+    for k, cl in enumerate(r['clases']): z = _zoom(S[k + 1], orig); m = z > mejor; out[m] = cl if np.isscalar(cl) else cl[0]; mejor[m] = z[m]
     return out.transpose(2, 1, 0)
 
 async def redes(v, esp, correr, avance, parche=PARCHE):
@@ -76,6 +78,44 @@ def cuencas(L, corte, prof, techo=-350):
         if x != y and (h < corte or h - max(fondo[x], fondo[y]) < prof): pad[y] = x; fondo[x] = min(fondo[x], fondo[y])
     _, inv = np.unique([r(x) for x in range(n + 1)], return_inverse=True); return inv[w]
 
+def unir(pad, x):
+    while pad[x] != x: pad[x] = pad[pad[x]]; x = pad[x]
+    return x
+
+def cresta(v, s):
+    """Cuánto se parece cada vóxel a una lámina brillante (pared ósea fina): menor autovalor del hessiano, con el signo cambiado."""
+    xx, yy, zz, xy, xz, yz = (nd.gaussian_filter(v, s, order=o) for o in ((2, 0, 0), (0, 2, 0), (0, 0, 2), (1, 1, 0), (1, 0, 1), (0, 1, 1)))
+    q = (xx + yy + zz) / 3; a, b, c = xx - q, yy - q, zz - q; p = np.sqrt(np.maximum((a * a + b * b + c * c + 2 * (xy * xy + xz * xz + yz * yz)) / 6, 1e-9))
+    r = np.clip((a * (b * c - yz * yz) - xy * (xy * c - yz * xz) + xz * (xy * yz - b * xz)) / (2 * p ** 3), -1, 1)
+    return np.maximum(0, -(q + 2 * p * np.cos(np.arccos(r) / 3 + 2 * np.pi / 3))) * s * s
+
+def velados(v, esp, caja, orbita, nas, umbral=90):
+    """Celdas sin aire: compartimientos de densidad de partes blandas rodeados de pared ósea. Devuelve etiquetas (0 = nada) y las paredes."""
+    out, pared = np.zeros(v.shape, np.int32), np.zeros(v.shape, bool); o = nd.find_objects(caja.astype(int))
+    if not o: return out, pared
+    s = o[0]; mm = 1 / esp; u = v[s]; V = np.maximum(u, -150); g = nd.gaussian_filter(V, .5); R = g + 2 * cresta(V, .48 * mm)
+    pared[s] = (R > umbral) & (u > -250); blando = (R < umbral) & (u > -250) & ~orbita[s] & caja[s]
+    D = nd.distance_transform_edt(blando) * esp; Ds = nd.gaussian_filter(D, .6); P = peak_local_max(Ds, min_distance=2, threshold_abs=.8, exclude_border=False); n = len(P)
+    if not n: return out, pared
+    m = np.zeros(D.shape, int); m[tuple(P.T)] = np.arange(1, n + 1); w = watershed(-Ds, m, mask=blando); alto = np.r_[0, nd.maximum(Ds, w, np.arange(1, n + 1))]; pasos = []
+    for ax in range(3):                                                     # dos compartimientos son uno si el paso es casi tan ancho como el menor
+        a, d = np.moveaxis(w, ax, 0), np.moveaxis(Ds, ax, 0); q = (a[:-1] != a[1:]) & (a[:-1] > 0) & (a[1:] > 0); pasos.append(np.c_[a[:-1][q], a[1:][q], np.minimum(d[:-1][q], d[1:][q])])
+    pasos = np.concatenate(pasos); pad = np.arange(n + 1)
+    for x, y, h in pasos[np.argsort(-pasos[:, 2], kind='stable')]:
+        x, y = unir(pad, int(x)), unir(pad, int(y))
+        if x != y and h > .75 * min(alto[x], alto[y]): pad[y] = x; alto[x] = max(alto[x], alto[y])
+    w = np.unique(np.array([unir(pad, x) for x in range(n + 1)])[w], return_inverse=True)[1].reshape(D.shape); n = w.max() + 1
+    W = watershed(g, w, mask=(g < 230) & (u > -300)); W[nd.distance_transform_edt(w == 0) * esp > 1] = 0   # hasta la pared
+    mx = nd.maximum_filter(g, 5); cerca_nariz = nd.binary_dilation(nas[s], iterations=2); aire = (u < -400) & cerca_nariz; prof = np.r_[0, nd.maximum(D, W, np.arange(1, n))]
+    en_orbita = np.bincount(W[nd.binary_dilation(orbita[s], iterations=int(3 * mm))], minlength=n) / np.maximum(1, np.bincount(W.ravel(), minlength=n)); k = 0
+    for i, b in enumerate(nd.find_objects(W), 1):
+        if b is None or any(t.start <= 1 or t.stop >= l - 1 for t, l in zip(b, W.shape)) or prof[i] < 1.4 or en_orbita[i] > .6: continue
+        b = tuple(slice(max(0, t.start - 4), t.stop + 4) for t in b); M = W[b] == i
+        if M.sum() * esp ** 3 < 40: continue
+        hu = float(np.median(u[b][M])); borde = nd.binary_dilation(M, iterations=2) & ~nd.binary_dilation(M)
+        if 5 < hu < 130 and (mx[b][borde] > hu + 50).mean() > .7 and aire[b][borde].mean() < .25: k += 1; out[s][b][M] = k
+    return out, pared
+
 def camino(C, src, dst):
     m = MCP_Geometric(C); cost, _ = m.find_costs(np.argwhere(src), np.argwhere(dst), find_all_ends=False); D = np.argwhere(dst)
     return np.array(m.traceback(tuple(D[np.argmin(cost[dst])])))
@@ -102,7 +142,19 @@ def analizar(v, esp, S):
 
     for l in (-1, 1):
         E['ojo_' + LADO[l]] = orb == (11 if l < 0 else 2); E['optico_' + LADO[l]] = orb == (10 if l < 0 else 19)
-    L9 = np.maximum(nd.gaussian_filter(v, .6), -1000); w = cuencas(L9, -900, 100); n = w.max() + 1
+    # órbitas: envoltura convexa, corte por corte, de ojo, músculos y nervio
+    orbita = np.zeros(v.shape, bool)
+    for q in (slice(0, int(mid)), slice(int(mid) + 1, None)):
+        for y in range(v.shape[1]):
+            if np.count_nonzero(orb[q, y]) > 8: orbita[q, y] = convex_hull_image(orb[q, y] > 0)
+    yr = np.argwhere(cav == 11)[:, 1].max() if (cav == 11).any() else np.argwhere(nas)[:, 1].min() + 6 * mm   # comienzo de la rinofaringe
+    L9 = np.maximum(nd.gaussian_filter(v, .6), -1000); w = cuencas(L9, -900, 100); n0 = w.max() + 1
+    # celdas veladas: se suman como cuencas propias
+    zt = np.argwhere(sen == 5)[:, 2].max() if (sen == 5).any() else np.argwhere(nas)[:, 2].max() - 11 * mm; zo = max(np.argwhere(orb > 0)[:, 2].max() if (orb > 0).any() else 0, np.argwhere(nas)[:, 2].max()) + 8 * mm; Y = np.arange(v.shape[1])[None, :, None]
+    caja = cab & (abs(X - mid) * esp < 38) & (Y > yr - 34 * mm) & (Y < np.argwhere(nas)[:, 1].max() + 4 * mm) & (Z > zt - (14 + 14 * (Y < yr + 6 * mm)) * mm) & (Z < zo) & (sen != 5) & (sen != 6)
+    vel, pared = velados(v, esp, caja, orbita, nas); q = vel.max()
+    if q: c = np.array(nd.center_of_mass(vel > 0, vel, np.arange(1, q + 1))); bien = np.r_[False, (abs(c[:, 0] - mid) * esp < 24) & (c[:, 1] > yr - 16 * mm) & (c[:, 2] > zt - (13 + 9 * (c[:, 1] < yr + 6 * mm)) * mm)]; vel = (np.cumsum(bien) * bien)[vel]
+    w = np.where((w == 0) & (vel > 0), vel + n0 - 1, w); n = w.max() + 1; velada = np.arange(n) >= n0
     vol = np.bincount(w.ravel(), minlength=n) * esp ** 3; cen = np.vstack([[0, 0, 0], nd.center_of_mass(w > 0, w, np.arange(1, n))])
     frac = lambda M: np.bincount(w[M], minlength=n) * esp ** 3 / np.maximum(vol, 1e-9)
     fn, fm, ff, fc = frac(nas), frac(sen == 5), frac(sen == 6), frac(cab)
@@ -110,17 +162,17 @@ def analizar(v, esp, S):
     # frontal: celdas que la red reconoce como frontal, de cada lado de su tabique
     fr = {l: np.flatnonzero(libre & (ff > .5) & ((cen[:, 0] - mid) * l > 0)) for l in (-1, 1)}
     # esfenoides: celdas que llegan más atrás que el comienzo de la rinofaringe
-    yr = np.argwhere(cav == 11)[:, 1].max() if (cav == 11).any() else np.argwhere(nas)[:, 1].min() + 6 * mm
     lim = nd.find_objects(w); atras = np.array([9999] + [s[1].start if s else 9999 for s in lim])
     esf = np.flatnonzero(libre & (atras < yr - 3 * mm) & (abs(cen[:, 0] - mid) * esp < 25) & (cen[:, 1] < yr + 9 * mm) & (vol > 60) & (ff < .1))
     me = np.isin(w, esf); ye = np.percentile(np.argwhere(me)[:, 1], 98) if me.any() else yr + 10 * mm
-    if not me.any(): avisos.append('No se encontró aire en el esfenoides.')
-    for l in (-1, 1): E['esfenoides_' + LADO[l]] = np.isin(w, [i for i in esf if (cen[i, 0] - mid) * l > 0])
+    if not me.any(): avisos.append('No se reconoció el esfenoides.')
+    for l in (-1, 1):
+        for t in (0, 1): E['esfenoides_' + ('vel_' if t else '') + LADO[l]] = np.isin(w, [i for i in esf if (cen[i, 0] - mid) * l > 0 and velada[i] == t])
     yf = np.argwhere(sen == 6)[:, 1].min() if (sen == 6).any() else ye + 36 * mm
 
     # ---------- Drenaje del frontal ----------
     L = nd.gaussian_filter(v, .4); dA = nd.distance_transform_edt(L < -500) * esp
-    base = 1 + 40 * np.clip((L + 930) / 700, 0, 3) ** 1.5 + 3 / (dA * mm + .5); base[~cab] = 1e4; base[me] = 1e4
+    base = 1 + 40 * np.clip((L + 930) / 700, 0, 3) ** 1.5 + 3 / (dA * mm + .5); dp = nd.distance_transform_edt(~pared) * esp; base = np.where(velada[w], 40 + 60 / (dp + .5), base); base[pared] += 500; base[~cab] = 1e4; base[me] = 1e4   # moco y paredes cuestan mucho más que el aire
     # Frontal de cada lado. Si su vía es amplia el aire se continúa con la fosa nasal, y si está ocupado no hay aire: ahí vale el contorno de la red
     Fr = {}
     for l in (-1, 1):
@@ -157,7 +209,7 @@ def analizar(v, esp, S):
         zp = p[j][2]; bajo = F & (sen != 6) & (Z < zp)
         cerca = np.ones(F.shape, bool); cerca[tuple(p[j:].T)] = 0; cerca = nd.distance_transform_edt(cerca) * esp
         cuenta = np.bincount(w[t], minlength=n) * esp; paso = [i for i in np.flatnonzero(cuenta > 2.4) if i and i not in fr[l] and libre[i]]
-        D = (bajo & (cerca < 4) | np.isin(w, paso)) & (L < -450) | (cerca < 1.2) & (L < -450) & (sen != 6)
+        D = (bajo & (cerca < 4) | np.isin(w, paso)) & ((L < -450) | velada[w]) | (cerca < 1.2) & (L < -450) & (sen != 6)
         E['frontal_' + k], E['drenaje_' + k] = F & ~D, D
         receso[l] = (cerca, paso, j)
     # ---------- Celdas del receso, según de qué lado del drenaje quedan ----------
@@ -169,13 +221,14 @@ def analizar(v, esp, S):
             q = np.argwhere(w == i); c0 = q[cerca[w == i] < dist[i] + 6].mean(0); a = p[np.argmin((((p - c0) * [1, 1, 1.5]) ** 2).sum(1))]
             dl, dy = (c0[0] - a[0]) * l * esp, (c0[1] - a[1]) * esp
             pos = ('anterior' if dy > 0 else 'posterior') if abs(dy) >= abs(dl) else ('lateral' if dl > 0 else 'medial')
-            usados.add(i); lista.append(dict(lado=LADO[l], posicion=pos, volumen_ml=round(float(vol[i]) / 1000, 2), dl=round(float(dl), 1), dy=round(float(dy), 1), centro=cen[i].round().tolist()))
-            cl = f'celda_{pos}_{LADO[l]}'; E[cl] = E.get(cl, False) | (w == i)
+            usados.add(i); lista.append(dict(lado=LADO[l], posicion=pos, velada=bool(velada[i]), volumen_ml=round(float(vol[i]) / 1000, 2), dl=round(float(dl), 1), dy=round(float(dy), 1), centro=cen[i].round().tolist()))
+            cl = f'celda_{pos}_{"vel_" if velada[i] else ""}{LADO[l]}'; E[cl] = E.get(cl, False) | (w == i)
         usados |= set(paso)
     # etmoides: el resto de las celdas entre las órbitas
     zmin = min([np.argwhere(E['maxilar_' + LADO[l]])[:, 2].max() for l in (-1, 1) if E['maxilar_' + LADO[l]].any()] or [0]) - 9 * mm
     et = libre & (vol > 15) & (abs(cen[:, 0] - mid) * esp < 24) & (cen[:, 1] > ye - 4 * mm) & (cen[:, 1] < yf + 8 * mm) & (cen[:, 2] > zmin) & (ff < .3); et[list(usados)] = False
-    for l in (-1, 1): E['etmoides_' + LADO[l]] = np.isin(w, np.flatnonzero(et & ((cen[:, 0] - mid) * l > 0)))
+    for l in (-1, 1):
+        for t in (0, 1): E['etmoides_' + ('vel_' if t else '') + LADO[l]] = np.isin(w, np.flatnonzero(et & (velada == t) & ((cen[:, 0] - mid) * l > 0)))
     info['celdas_receso'] = lista
 
     # ---------- Vasos ----------
@@ -206,6 +259,14 @@ def analizar(v, esp, S):
                 ppf = b[b[:, 1] <= np.percentile(b[:, 1], 2)].mean(0) + np.array([-l * 1.8, -3.6, 0]) * mm; ini = c0 + np.array([-l * 5.4, -1.2, 0]) * mm
                 lineas['maxint_est_' + k] = guiado([ini, (ini + ppf) / 2 + np.array([l * 4, 0, -2.4]) * mm, ppf, ppf + np.array([-l * 4.8, 1.8, 1.8]) * mm], 130, 4)
         else: avisos.append(f'Maxilar interna {TEXTO[l]}: faltan referencias óseas para estimarla.')
+    # senos cuyo contorno da la red: cuánto está velado
+    for c, t in (('maxilar', 'Seno maxilar'), ('frontal', 'Seno frontal')):
+        for l in (-1, 1):
+            M = E.get(f'{c}_{LADO[l]}')
+            if M is None or M.sum() * esp ** 3 < 300: continue
+            I = nd.binary_erosion(M, iterations=2); f = float((L[I if I.any() else M] > -500).mean())
+            if f > .85: E[f'{c}_vel_{LADO[l]}'] = E.pop(f'{c}_{LADO[l]}')
+            elif f > .1: avisos.append(f'{t} {TEXTO[l]}: velado en parte ({100 * f:.0f} %).')
     return E, lineas, avisos, info
 
 # ---------- Salida ----------
@@ -216,6 +277,8 @@ GRUPOS = [('ojo', 'Ojo', 'Ojos', 'e8eef2', 'buena'), ('optico', 'Nervio óptico'
           ('frontal', 'Seno frontal', 'Seno frontal', '35c5d6', 'media'), ('drenaje', 'Drenaje frontal', 'Drenaje frontal', 'ffffff', 'media'),
           ('celda_anterior', 'Celdas anteriores del receso', 'Celdas anteriores', 'ffa52e', 'media'), ('celda_posterior', 'Celdas posteriores del receso', 'Celdas posteriores', 'b8e04a', 'media'),
           ('celda_medial', 'Celdas mediales del receso', 'Celdas mediales', 'ff6ee0', 'media'), ('celda_lateral', 'Celdas laterales del receso', 'Celdas laterales', 'c98a5a', 'media')]
+# variante velada de cada seno o celda: mismo grupo, tono más oscuro
+GRUPOS = [x for c, n, g, k, f in GRUPOS for x in [(c, n, g, k, f)] + ([(c + '_vel', n + ' (velado)', g, ''.join(f'{int(int(k[i:i + 2], 16) * .5):02x}' for i in (0, 2, 4)), 'media')] if c in ('maxilar', 'etmoides', 'esfenoides', 'frontal') or c.startswith('celda') else [])]
 RADIO = {'carotida_est': 2.4, 'maxint_est': 1.3}
 
 def guardar(forma, esp, a_lps, E, lineas, avisos, info):
@@ -234,6 +297,8 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
             it = dict(id=i, clave=c, nombre=f'{nom} {"izquierdo" if k == "izq" else "derecho"}', grupo=grupo, color=color, confianza=conf, volumen_ml=round(float(volu / 1000), 2), lo=lo.tolist(), hi=hi.tolist(),
                       v=meter(np.round((V - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype('<u2')), c=meter(C.astype('<u4')))
             estr.append(it)
+    vs = [f"{e['nombre'].replace(' (velado)', '').lower()} ({str(e['volumen_ml']).replace('.', ',')} ml)" for e in estr if '_vel_' in e['clave']]
+    if vs: avisos = ['Sin aire, segmentado por sus paredes óseas (tono más oscuro): ' + ', '.join(vs) + '.'] + avisos
     rec = {}
     for k in ('izq', 'der'):
         d = info.get('drenaje_' + k)
