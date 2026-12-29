@@ -92,6 +92,7 @@ A.acc = {
   grupo(i) { const g = seg.grupos[i]; if (g) { g.ver = !g.ver; seg.aplicar(); A.pintar(); } },
   todas() { const v = seg.grupos.some(g => !g.ver); seg.grupos.forEach(g => { g.ver = v; }); seg.aplicar(); A.pintar(); },
   soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
+  solido() { seg.ponerSolido(!seg.solido); A.pintar(); },
   marca() { A.ver.marca = !A.ver.marca; A.pintar(); },
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
   mano() { A.seguirMano = !A.seguirMano; if (A.seguirMano) { plano.visible = true; A.signoMano = 0; } A.pintar(); },
@@ -116,13 +117,13 @@ $('bAireLibre').onclick = A.acc.aireLibre; $('bMarca').onclick = A.acc.marca; $(
 $('hueso').oninput = e => { A.ver.huesoHU = +e.target.value; A.pintar(); };
 $('centro').oninput = e => { A.ver.centro = +e.target.value; A.pintar(); }; $('ancho').oninput = e => { A.ver.ancho = +e.target.value; A.pintar(); };
 for (const i of ['pos', 'giro', 'inc']) $(i).oninput = () => { plano.visible = true; moverPlano(); A.pintar(); };
-$('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje;
+$('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje; $('bSolido').onclick = A.acc.solido;
 function armarGrupos() {
   $('grupos').replaceChildren(...seg.grupos.map((g, i) => {
     const b = document.createElement('button'), c = document.createElement('i'); c.style.background = g.color; b.append(c, g.nombre + (g.estimada ? ' *' : '')); b.onclick = () => A.acc.grupo(i); b.dataset.i = i; return b;
   }));
   const n = seg.cab, t = []; if (n) {
-    for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso: no hay aire continuo)' : ''}.`); }
+    for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso, en naranja: no hay aire continuo)' : ''}.`); }
     const falta = ['Celdas anteriores', 'Celdas posteriores', 'Celdas mediales', 'Celdas laterales'].filter(x => !seg.grupos.some(g => g.nombre === x)); if (falta.length) t.push(`No se separaron: ${falta.join(', ').toLowerCase()}.`);
     t.push(...n.avisos);
   }
@@ -153,7 +154,7 @@ A.cambios.add(() => {
   press($('bHueso'), v.hueso && ct); press($('bPiel'), v.piel > 0); $('bPiel').textContent = PIEL[v.piel]; press($('bAire'), v.aire && ct); press($('bCorte'), v.corte); press($('bPlano'), plano.visible);
   $('bHueso').disabled = $('bAire').disabled = !ct; $('lHueso').hidden = !ct; $('lHueso').style.display = ct ? '' : 'none';
   $('sRelleno').hidden = !ct; $('sRelleno').style.display = ct ? '' : 'none'; $('relleno').value = v.relleno; $('oRelleno').textContent = (v.relleno ? String(v.relleno).replace('.', ',') + ' mm' : 'Apagado') + (A.calculando ? ' · calculando' : ''); press($('bAireLibre'), v.aireLibre); press($('bMarca'), v.marca);
-  boton.pintar(); $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
+  boton.pintar(); press($('bSolido'), seg.solido); $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
   $('hueso').value = v.huesoHU; $('oHueso').textContent = v.huesoHU + ' UH'; $('centro').value = v.centro; $('ancho').value = v.ancho; $('oCentro').textContent = v.centro + un; $('oAncho').textContent = v.ancho + un;
 });
 
