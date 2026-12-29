@@ -7,7 +7,7 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 ## Qué hace
 - Muestra hueso, piel y vías aéreas a partir del volumen completo, en tamaño real.
 - Recorta con una caja de seis lados o con un plano libre, y muestra la imagen original en la cara de corte.
-- En el casco se usa con controles o con las manos. También tiene modo de realidad mixta, si el casco lo permite.
+- En el casco se usa con controles o con las manos. La realidad aumentada se prende y apaga desde el menú, si el casco lo permite.
 - Cierra huecos en el hueso fino hasta el tamaño elegido (0 a 8 mm) y marca en otro color lo rellenado, que es una estimación. Puede tapar orificios reales más chicos que ese tamaño.
 - Abre series DICOM propias: `.zip`, archivos sueltos o carpeta (carpeta solo en computadora). Lee DICOM sin comprimir y JPEG sin pérdida.
 

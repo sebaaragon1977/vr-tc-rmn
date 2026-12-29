@@ -5,11 +5,17 @@ const v = () => new THREE.Vector3(), M4 = () => new THREE.Matrix4();
 export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   const { renderer, scene, grupo, vol, plano, mango, asas, caja, CENTRO } = A;
   const PISO = new THREE.GridHelper(4, 16, 0x36525a, 0x233d44); PISO.visible = false; scene.add(PISO);
+  // Realidad aumentada: la sesión siempre deja pasar las cámaras; este fondo opaco las tapa cuando está apagada.
+  // Así se prende y se apaga sin salir del visor (WebXR no permite cambiar de modo en una sesión abierta).
+  const FONDO = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.MeshBasicMaterial({ color: 0x15262b, side: THREE.BackSide, depthWrite: false, depthTest: false })); FONDO.renderOrder = -1000; FONDO.frustumCulled = false; FONDO.visible = false; scene.add(FONDO);
+  let puedeAR = false, ar = false;
+  const ponerAR = v => { ar = v && puedeAR; const en = renderer.xr.isPresenting; FONDO.visible = en && puedeAR && !ar; PISO.visible = en && !ar; };
+  A.acc.ar = () => ponerAR(!ar);
 
   // ---------- Menú ----------
-  const W = 720, H = 862, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
+  const W = 720, H = 964, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
   const g = lienzo.getContext('2d'), tex = new THREE.CanvasTexture(lienzo); tex.colorSpace = THREE.SRGBColorSpace;
-  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .431), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
+  const menu = new THREE.Mesh(new THREE.PlaneGeometry(.36, .482), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); menu.visible = false; scene.add(menu);
   const ct = () => A.estudio?.modalidad === 'CT';
   const BOT = [
     [() => 'Hueso', () => A.ver.hueso && ct(), 'hueso', ct], [() => A.textoPiel(), () => A.ver.piel > 0, 'piel'],
@@ -18,8 +24,9 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     [() => 'Huecos: cerrar menos', () => false, 'relleno', ct, -1], [() => 'Huecos: cerrar más', () => A.ver.relleno > 0 && ct(), 'relleno', ct, 1],
     [() => 'Plano de corte', () => plano.visible, 'plano'], [() => 'Cortar con la mano', () => A.seguirMano, 'mano'],
     [() => 'Invertir lado', () => false, 'invertir'], [() => 'Tamaño real', () => Math.abs(grupo.scale.x - 1) < .005, 'real'],
-    [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset']
-  ].map(([t, on, acc, hab = () => true, arg], i) => ({ t, on, acc, hab, arg, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 102, w: 330, h: 90 }));
+    [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset'],
+    [() => puedeAR ? `Realidad aumentada: ${ar ? 'prendida' : 'apagada'}` : 'Realidad aumentada: no disponible', () => ar, 'ar', () => puedeAR]
+  ].map(([t, on, acc, hab = () => true, arg], i, l) => ({ t, on, acc, hab, arg, x: 24 + (i % 2) * 342, y: 132 + (i / 2 | 0) * 102, w: i === l.length - 1 && i % 2 === 0 ? 672 : 330, h: 90 }));
   let encima = -1, ultimo = '';
   function dibujar() {
     const cab = A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = `${ct() ? `Hueso ${A.ver.huesoHU} UH · ${A.calculando ? 'Calculando' : A.ver.relleno ? `Huecos ${String(A.ver.relleno).replace('.', ',')} mm` : 'Huecos sin cerrar'} · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
@@ -113,6 +120,7 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   };
   let colocar = 0, media = .012, espera = 0;
   function cuadro(dt) {
+    if (FONDO.visible) FONDO.position.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
     if (colocar > 0 && --colocar === 0) A.ubicar();
     scene.updateMatrixWorld(); F.forEach(pose); encima = -1;
     const t = F.filter(f => f.agarre?.tipo === 'cabeza' && f.ok); let nuevo = null;
@@ -143,24 +151,26 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     media = media * .95 + dt * .05; if ((espera += dt) > .7) { espera = 0; const u = vol.u.uPaso, min = vol.paso * 1.1, max = vol.paso * 3.5; if (media > .0165) u.value = Math.min(max, u.value * 1.2); else if (media < .0145) u.value = Math.max(min, u.value * .95); }
   }
 
-  async function entrar(modo) {
+  let hayAR = false;
+  async function entrar(conAR) {
     try {
-      const s = await navigator.xr.requestSession(modo, { optionalFeatures: ['local-floor', 'hand-tracking'] });
+      const op = { optionalFeatures: ['local-floor', 'hand-tracking'] }; let s;
+      try { s = await navigator.xr.requestSession(hayAR ? 'immersive-ar' : 'immersive-vr', op); puedeAR = hayAR && s.environmentBlendMode !== 'opaque'; }
+      catch (e) { if (!hayAR || conAR) throw e; s = await navigator.xr.requestSession('immersive-vr', op); puedeAR = false; }
       renderer.xr.setFramebufferScaleFactor(A.CASCO ? .75 : 1); renderer.xr.setReferenceSpaceType('local-floor');
-      const ar = modo === 'immersive-ar', antes = [grupo.position.clone(), grupo.quaternion.clone(), grupo.scale.clone()];
+      const antes = [grupo.position.clone(), grupo.quaternion.clone(), grupo.scale.clone()];
       s.addEventListener('end', () => {
-        F.forEach(f => { f.agarre = null; f.punto.visible = f.dedos.visible = false; }); par = null; A.seguirMano = false; menu.visible = PISO.visible = false; renderer.setClearColor(0x15262b, 1);
+        F.forEach(f => { f.agarre = null; f.punto.visible = f.dedos.visible = false; }); par = null; A.seguirMano = false; menu.visible = PISO.visible = FONDO.visible = false; ar = false;
         grupo.position.copy(antes[0]); grupo.quaternion.copy(antes[1]); grupo.scale.copy(antes[2]); plano.scale.setScalar(1); [...asas, mango].forEach(o => o.scale.setScalar(1)); vol.u.uPaso.value = vol.paso; A.pintar(); dispatchEvent(new Event('resize'));
       });
-      if (ar) renderer.setClearColor(0, 0); PISO.visible = !ar;
-      await renderer.xr.setSession(s); renderer.xr.setFoveation(1); colocar = 20; vol.u.uPaso.value = vol.paso * 1.5;
+      await renderer.xr.setSession(s); ponerAR(conAR); renderer.xr.setFoveation(1); colocar = 20; vol.u.uPaso.value = vol.paso * 1.5;
     } catch (e) { console.error(e); estado('No se pudo iniciar: ' + e.message, true); }
   }
-  boton.onclick = () => entrar('immersive-vr'); botonAR.onclick = () => entrar('immersive-ar');
+  boton.onclick = () => entrar(false); botonAR.onclick = () => entrar(true);
   (async () => {
     const ok = async m => { try { return !!(await navigator.xr?.isSessionSupported(m)); } catch { return false; } };
-    const vr = await ok('immersive-vr'); boton.disabled = !vr; botonAR.hidden = !(await ok('immersive-ar'));
-    nota.textContent = vr ? 'Ponete el casco y tocá el botón. Podés usar los controles o las manos.' : 'Para verlo en VR, abrí esta página desde el navegador del Oculus.';
+    hayAR = await ok('immersive-ar'); const vr = hayAR || await ok('immersive-vr'); boton.disabled = !vr; botonAR.hidden = !hayAR;
+    nota.textContent = vr ? 'Ponete el casco y tocá el botón. Podés usar los controles o las manos.' + (hayAR ? ' Adentro, el menú prende y apaga la realidad aumentada.' : '') : 'Para verlo en VR, abrí esta página desde el navegador del Oculus.';
   })();
   Object.assign(A, { xrF: F, xrMenu: menu, xrBot: BOT });
   return { cuadro };
