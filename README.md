@@ -32,7 +32,9 @@ También se puede hacer sin navegador, con Python 3.10 o más nuevo:
     python segmentacion/segmentar.py CARPETA_DICOM estudio.vrseg
 
 - **Modelos de [TotalSegmentator](https://github.com/wasserth/TotalSegmentator) (Apache 2.0, reducidos a 8 bits):** ojos, nervio óptico, senos maxilares, base del frontal, carótida cervical.
-- **Cálculo propio sobre el aire:** celdas etmoidales, esfenoides, drenaje del frontal y celdas del receso. El drenaje es el camino con más aire entre el seno frontal y el meato medio. Cada celda se nombra anterior, posterior, medial o lateral según de qué lado de ese camino queda.
+- **Cálculo propio sobre el aire:** celdas etmoidales, esfenoides, drenaje del frontal y celdas del receso. El drenaje es el camino con más aire entre el seno frontal y el meato medio.
+- **Nombre de las celdas (`ifac.py`):** clasificación IFAC ([Wormald et al., 2016](https://doi.org/10.1002/alr.21738)). Anteriores: agger nasi, supra agger, supra agger frontal. Posteriores: supra bulla, supra bulla frontal, supraorbitaria. Medial: septal frontal. Se agrega la bulla etmoidal. Son reglas de posición respecto del drenaje, la órbita, el seno frontal y la lamela basal; lo que no cumple ninguna queda como "otras etmoidales anteriores".
+- **Lamela basal:** la lámina que cruza el laberinto en sentido coronal sin partir celdas, cerca de 10 mm por delante del conducto óptico, elegida en conjunto para los dos lados. Separa etmoides anterior de posterior, también en Lund-Mackay. Si hay otra lámina casi igual de buena, avisa que es dudosa.
 - **Celdas y senos velados:** sin aire, se buscan los compartimientos de partes blandas rodeados de pared ósea; el maxilar y el frontal salen del contorno de la red. Se muestran en un tono más oscuro. Probado solo con celdas veladas de forma simulada.
 - **Estimado, no medido:** carótida petrosa y paraselar, y maxilar interna. Sin contraste se trazan por referencias óseas.
 - **Límites:** no está validado contra segmentaciones manuales. Necesita senos aireados y cortes de 1 mm o menos para separar bien el receso.

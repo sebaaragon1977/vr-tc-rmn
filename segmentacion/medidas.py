@@ -145,7 +145,7 @@ def ocupado(M, v, esp, erosion=1):
     I = nd.binary_erosion(M, iterations=erosion); I = I if I.sum() > 50 else M; return float((nd.gaussian_filter(v, .4)[I] > -500).mean())
 
 def lund_mackay(v, esp, S, E, corte, mid, pared, orbita):
-    """Lund-Mackay: 0, 1 o 2 por seno y 0 o 2 por complejo osteomeatal. corte[l]: límite aproximado entre etmoides anterior y posterior."""
+    """Lund-Mackay: 0, 1 o 2 por seno y 0 o 2 por complejo osteomeatal. El límite entre etmoides anterior y posterior es la lamela basal; corte[l] es la posición habitual, si no se la reconoció."""
     mm = 1 / esp; L = nd.gaussian_filter(v, .4); nas = np.isin(S['cavidades'], (14, 15)); Y = np.arange(v.shape[1])[None, :, None]; X = np.arange(v.shape[0])[:, None, None]; Z = np.arange(v.shape[2]); out = {}
     junta = lambda pre, k: np.any([E[c] for c in E if c.endswith('_' + k) and c.startswith(pre)] or [np.zeros(v.shape, bool)], 0)
     def compartimiento(M):                                                    # aire + partes blandas gruesas dentro del contorno; los tabiques finos no cuentan
@@ -157,8 +157,8 @@ def lund_mackay(v, esp, S, E, corte, mid, pared, orbita):
         return None if a < 60 and b < 600 else float(b / (a + b))              # un resto chico sin aire no alcanza para decir que es el seno
     nota = lambda f: 0 if f < .1 else 2 if f > .93 else 1
     for l in (-1, 1):
-        k = LADO[l]; r = {}; mx = junta('maxilar', k); fr = junta('frontal', k); et = junta('etmoides', k) | junta('celda', k) | (junta('drenaje', k) & (S['senos'] != 6)); es = junta('esfenoides', k)
-        for nombre, f in (('maxilar', ocupado(mx, v, esp) if mx.sum() * esp ** 3 > 300 else None), ('etmoides_ant', compartimiento(et & (Y >= corte[l]))), ('etmoides_post', compartimiento(et & (Y < corte[l]))),
+        k = LADO[l]; r = {}; mx = junta('maxilar', k); fr = junta('frontal', k); et = junta('etmoides', k) | junta('celda', k) | (junta('drenaje', k) & (S['senos'] != 6)); es = junta('esfenoides', k); po = junta('etmoides_post', k)
+        for nombre, f in (('maxilar', ocupado(mx, v, esp) if mx.sum() * esp ** 3 > 300 else None), ('etmoides_ant', compartimiento(et & ~po if po.any() else et & (Y >= corte[l]))), ('etmoides_post', compartimiento(po if po.any() else et & (Y < corte[l]))),
                           ('esfenoides', compartimiento(es)), ('frontal', ocupado(fr, v, esp) if fr.sum() * esp ** 3 > 150 else None)):
             r[nombre] = dict(ocupacion=None if f is None else round(f, 2), puntos=0 if f is None else nota(f))
         com = None; fm = r['maxilar']['ocupacion']

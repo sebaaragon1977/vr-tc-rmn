@@ -7,7 +7,7 @@ from skimage.graph import MCP_Geometric
 from skimage.measure import marching_cubes
 from skimage.morphology import convex_hull_image
 from skimage.segmentation import watershed
-import medidas
+import ifac, medidas
 
 class Aviso(Exception): pass                                                   # error que se le muestra a la persona
 
@@ -222,24 +222,16 @@ def analizar(v, esp, S, grueso=1.):
         D = (bajo & (cerca < 4) | np.isin(w, paso)) & ((L < -450) | velada[w]) | (cerca < 1.2) & (L < -450) & (sen != 6)
         E['frontal_' + k], E['drenaje_' + k] = F & ~D, D
         receso[l] = (cerca, paso, j)
-    # ---------- Celdas del receso, según de qué lado del drenaje quedan ----------
-    lista = []
-    for l, (cerca, paso, j) in receso.items():
-        p = ruta[l][j:]; dist = nd.minimum(cerca, w, np.arange(n)); zlo = p[-1][2] + 2 * mm
-        for i in np.flatnonzero(libre & (vol > 25) & (dist < 4) & (ff < .5) & (cen[:, 2] > zlo)):
-            if i in usados or i in paso or (cen[i, 0] - mid) * l < 0: continue
-            q = np.argwhere(w == i); c0 = q[cerca[w == i] < dist[i] + 6].mean(0); a = p[np.argmin((((p - c0) * [1, 1, 1.5]) ** 2).sum(1))]
-            dl, dy = (c0[0] - a[0]) * l * esp, (c0[1] - a[1]) * esp
-            pos = ('anterior' if dy > 0 else 'posterior') if abs(dy) >= abs(dl) else ('lateral' if dl > 0 else 'medial')
-            usados.add(i); lista.append(dict(lado=LADO[l], posicion=pos, velada=bool(velada[i]), volumen_ml=round(float(vol[i]) / 1000, 2), dl=round(float(dl), 1), dy=round(float(dy), 1), centro=cen[i].round().tolist()))
-            cl = f'celda_{pos}_{"vel_" if velada[i] else ""}{LADO[l]}'; E[cl] = E.get(cl, False) | (w == i)
-        usados |= set(paso)
-    # etmoides: el resto de las celdas entre las órbitas
+    # ---------- Celdas etmoidales y del receso, con su nombre ----------
+    for l in receso: usados |= set(receso[l][1])
     zmin = min([np.argwhere(E['maxilar_' + LADO[l]])[:, 2].max() for l in (-1, 1) if E['maxilar_' + LADO[l]].any()] or [0]) - 9 * mm
-    et = libre & (vol > 15) & (abs(cen[:, 0] - mid) * esp < 24) & (cen[:, 1] > ye - 4 * mm) & (cen[:, 1] < yf + 8 * mm) & (cen[:, 2] > zmin) & (ff < .3); et[list(usados)] = False
-    for l in (-1, 1):
-        for t in (0, 1): E['etmoides_' + ('vel_' if t else '') + LADO[l]] = np.isin(w, np.flatnonzero(et & (velada == t) & ((cen[:, 0] - mid) * l > 0)))
-    info['celdas_receso'] = lista
+    et = libre & (vol > 15) & (abs(cen[:, 0] - mid) * esp < 24) & (cen[:, 1] > ye - 4 * mm) & (cen[:, 1] < yf + 8 * mm) & (cen[:, 2] > zmin) & (ff < .3)
+    for l, (cerca, paso, j) in receso.items(): et |= libre & (vol > 25) & (nd.minimum(cerca, w, np.arange(n)) < 4) & (ff < .5) & (cen[:, 2] > ruta[l][-1][2] + 2 * mm) & ((cen[:, 0] - mid) * l > 0)
+    et[list(usados)] = False
+    nuevas, info['celdas_receso'], info['lamela_basal'] = ifac.nombrar(dict(esp=esp, w=w, vol=vol, velada=velada, et=et, fr=fr, Fr=Fr, sen=sen, ruta={l: ruta[l][receso[l][2]:] for l in receso}, paso={l: receso[l][1] for l in receso}, orbita=orbita, craneo=craneo, pared=pared, nas=nas, L=L9, mid=mid, ye=ye, yf=yf, cab=cab), avisos)
+    for k in nuevas:                                                           # las celdas que entran al frontal dejan de contarse como seno frontal
+        if k.startswith('celda') and 'frontal_' + k[-3:] in E: E['frontal_' + k[-3:]] = E['frontal_' + k[-3:]] & ~nuevas[k]
+    E.update(nuevas)
 
     # ---------- Vasos ----------
     g = nd.gaussian_filter(v, .7); lejos = nd.distance_transform_edt(g > -250) * esp
@@ -284,14 +276,16 @@ def analizar(v, esp, S, grueso=1.):
 GRUPOS = [('ojo', 'Ojo', 'Ojos', 'e8eef2', 'buena'), ('optico', 'Nervio óptico', 'Nervio óptico', 'f7e463', 'buena'),
           ('carotida', 'Carótida interna', 'Carótida interna', 'e23b3b', 'buena'), ('carotida_est', 'Carótida interna', 'Carótida interna', 'ff8a7a', 'estimada'),
           ('maxint_est', 'Arteria maxilar interna', 'Maxilar interna', 'ff5fa2', 'estimada'), ('maxilar', 'Seno maxilar', 'Senos maxilares', '4f9fe0', 'buena'),
-          ('etmoides', 'Celdas etmoidales', 'Etmoides', '58c48f', 'media'), ('esfenoides', 'Seno esfenoidal', 'Esfenoides', 'a07be8', 'media'),
-          ('frontal', 'Seno frontal', 'Seno frontal', '35c5d6', 'media'), ('drenaje', 'Drenaje frontal', 'Drenaje frontal', 'ffffff', 'media'),
-          ('celda_anterior', 'Celdas anteriores del receso', 'Celdas anteriores', 'ffa52e', 'media'), ('celda_posterior', 'Celdas posteriores del receso', 'Celdas posteriores', 'b8e04a', 'media'),
-          ('celda_medial', 'Celdas mediales del receso', 'Celdas mediales', 'ff6ee0', 'media'), ('celda_lateral', 'Celdas laterales del receso', 'Celdas laterales', 'c98a5a', 'media'),
+          ('esfenoides', 'Seno esfenoidal', 'Esfenoides', 'a07be8', 'media'), ('frontal', 'Seno frontal', 'Seno frontal', '35c5d6', 'media'), ('drenaje', 'Drenaje frontal', 'Drenaje frontal', 'ffffff', 'media'),
           ('dehiscencia', 'Posible dehiscencia del canal etmoidal', 'Posible dehiscencia', 'ff2020', 'media'), ('etmant', 'Arteria etmoidal anterior', 'Etmoidal anterior', 'ff4b4b', 'media'), ('etmant_est', 'Arteria etmoidal anterior', 'Etmoidal anterior', 'ff9d8a', 'estimada'),
-          ('etmpost', 'Arteria etmoidal posterior', 'Etmoidal posterior', 'd8453f', 'media'), ('lamela', 'Lamela lateral', 'Lamela lateral', 'ffc21a', 'media')]
+          ('etmpost', 'Arteria etmoidal posterior', 'Etmoidal posterior', 'd8453f', 'media'), ('lamela', 'Lamela lateral', 'Lamela lateral', 'ffc21a', 'media'), ('basal', 'Lamela basal', 'Lamela basal', 'f4f0e6', 'media'),
+          # receso frontal: anteriores en naranjas, posteriores en verdes, mediales en rosa
+          ('celda_agger', 'Agger nasi', 'Agger nasi', 'ff7a1a', 'media'), ('celda_supraagger', 'Supra agger', 'Supra agger', 'ffb347', 'media'), ('celda_supraaggerfrontal', 'Supra agger frontal', 'Supra agger frontal', 'ffe08a', 'media'),
+          ('celda_bulla', 'Bulla etmoidal', 'Bulla etmoidal', '2fb457', 'media'), ('celda_suprabulla', 'Supra bulla', 'Supra bulla', 'a6dc3c', 'media'), ('celda_suprabullafrontal', 'Supra bulla frontal', 'Supra bulla frontal', '7ff0c0', 'media'),
+          ('celda_supraorbitaria', 'Celda supraorbitaria', 'Supraorbitaria', 'c98a5a', 'media'), ('celda_septal', 'Celda septal frontal', 'Septal frontal', 'ff6ee0', 'media'),
+          ('etmoides_ant', 'Otras celdas etmoidales anteriores', 'Otras etmoidales anteriores', '6fa98a', 'media'), ('etmoides_post', 'Etmoides posterior', 'Etmoides posterior', '4a6fd0', 'media')]
 # variante velada de cada seno o celda: mismo grupo, tono más oscuro
-GRUPOS = [x for c, n, g, k, f in GRUPOS for x in [(c, n, g, k, f)] + ([(c + '_vel', n + ' (velado)', g, ''.join(f'{int(int(k[i:i + 2], 16) * .5):02x}' for i in (0, 2, 4)), 'media')] if c in ('maxilar', 'etmoides', 'esfenoides', 'frontal') or c.startswith('celda') else [])]
+GRUPOS = [x for c, n, g, k, f in GRUPOS for x in [(c, n, g, k, f)] + ([(c + '_vel', n + ' (velado)', g, ''.join(f'{int(int(k[i:i + 2], 16) * .5):02x}' for i in (0, 2, 4)), 'media')] if c in ('maxilar', 'esfenoides', 'frontal') or c.startswith(('celda', 'etmoides')) else [])]
 RADIO = {'carotida_est': 2.4, 'maxint_est': 1.3, 'etmant': .8, 'etmant_est': .8, 'etmpost': .8}
 
 def guardar(forma, esp, a_lps, E, lineas, avisos, info):
@@ -308,7 +302,7 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
             i = len(estr) + 1; G[M & (G == 0)] = i; o = nd.find_objects(M.astype(int))[0]; o = tuple(slice(max(0, s.start - 3), s.stop + 3) for s in o)
             f = nd.gaussian_filter(np.pad(M[o].astype(np.float32), 1), .8); volu = M.sum() * esp ** 3
             V, C, _, _ = marching_cubes(f, .45, step_size=2 if volu > 4000 else 1); V = lps(V - 1 + [s.start for s in o]); lo, hi = V.min(0), V.max(0)
-            it = dict(id=i, clave=c, nombre=f'{nom} {"izquierdo" if k == "izq" else "derecho"}', grupo=grupo, color=color, confianza=conf, volumen_ml=round(float(volu / 1000), 2), lo=lo.tolist(), hi=hi.tolist(),
+            it = dict(id=i, clave=c, nombre=nom + (', lado ' if clave.startswith(('celda', 'etmoides', 'basal', 'lamela')) else ' ') + ('izquierdo' if k == 'izq' else 'derecho'), grupo=grupo, color=color, confianza=conf, volumen_ml=round(float(volu / 1000), 2), lo=lo.tolist(), hi=hi.tolist(),
                       v=meter(np.round((V - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype('<u2')), c=meter(C.astype('<u4')))
             estr.append(it)
     vs = [f"{e['nombre'].replace(' (velado)', '').lower()} ({str(e['volumen_ml']).replace('.', ',')} ml)" for e in estr if '_vel_' in e['clave']]
@@ -323,7 +317,7 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
         if isinstance(o, dict): return {k: a_lps_todo(x) for k, x in o.items()}
         return [a_lps_todo(x) for x in o] if isinstance(o, list) else pto(o) if isinstance(o, np.ndarray) else o
     if 'normal' in med: n = a_lps[:3, :3] @ np.array(med['normal']); med['normal'] = (n / np.linalg.norm(n)).round(4).tolist()
-    cab = dict(version=1, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=[{a: b for a, b in c.items() if a != 'centro'} for c in info.get('celdas_receso', [])], avisos=avisos,
+    cab = dict(version=1, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=info.get('celdas_receso', []), lamela_basal=info.get('lamela_basal', {}), avisos=avisos,
                etiquetas=dict(dims=list(g.shape), matriz=M[:3].ravel().tolist(), datos=meter(np.asfortranarray(g).ravel('F'))))
     j = json.dumps(cab, ensure_ascii=False).encode(); j += b' ' * (-(8 + len(j)) % 4)
     return gzip.compress(b'VSEG' + struct.pack('<I', len(j)) + j + bytes(blob), 6, mtime=0), cab

@@ -39,7 +39,7 @@ void main() {
   float a = mix(1., .5, smoothstep(1.5, 3., abs(vD))) * (1. - smoothstep(8., 14., abs(vD))); if (a < .02) discard;
   color = vec4(mix(vec3(.02, .05, .12), uColor, smoothstep(.5, .72, abs(vLejos))), a);
 }`;
-const AIRE = new Set(['maxilar', 'etmoides', 'esfenoides', 'frontal', 'drenaje', 'celda_anterior', 'celda_posterior', 'celda_medial', 'celda_lateral']);   // se ven translúcidas
+const AIRE = { has: c => /^(maxilar|etmoides|esfenoides|frontal|drenaje|celda)/.test(c) };   // se ven translúcidas
 export const CAMINO = 'Recorrido del drenaje';
 
 export class Segmentos {

@@ -92,7 +92,7 @@ A.acc = {
   opaco() { A.ver.opaco = A.ver.opaco > .9 ? .3 : A.ver.opaco > .2 ? .1 : 1; A.pintar(); },
   grupo(i) { const g = seg.grupos[i]; if (g) { g.ver = !g.ver; seg.aplicar(); A.pintar(); } },
   todas() { const v = seg.grupos.some(g => !g.ver); seg.grupos.forEach(g => { g.ver = v; }); seg.aplicar(); A.pintar(); },
-  soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
+  soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|agger|bulla|supraorbitaria|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
   solido() { seg.ponerSolido(!seg.solido); A.pintar(); },
   marca() { A.ver.marca = !A.ver.marca; A.pintar(); },
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
@@ -109,7 +109,7 @@ function irAlCorte(punto, normal) {
   const p = V3(...punto).applyMatrix4(vol.aEscena), n = V3(...normal).transformDirection(vol.aEscena), g = THREE.MathUtils.radToDeg(Math.atan2(n.x, n.z)), i = THREE.MathUtils.radToDeg(Math.asin(n.y)), d = n.dot(p);
   $('pos').value = Math.round(d * 1000); $('giro').value = Math.round(g); $('inc').value = Math.round(i); moverPlano();
   plano.quaternion.setFromUnitVectors(V3(0, 0, 1), n); plano.position.copy(n).multiplyScalar(d); plano.visible = true; A.seguirMano = false; A.ver.corte = true;
-  seg.grupos.forEach(g => { g.ver = /etmoidal|lamela|dehiscencia/i.test(g.nombre) && !/celdas/i.test(g.nombre); }); seg.aplicar();
+  seg.grupos.forEach(g => { g.ver = /^etmoidal|lamela lateral|dehiscencia/i.test(g.nombre); }); seg.aplicar();
   if (!renderer.xr.isPresenting) { zoomA = 0; grupo.updateMatrixWorld(); orb.target.copy(p).applyMatrix4(grupo.matrixWorld); camera.position.copy(n).transformDirection(grupo.matrixWorld).multiplyScalar(.13 * grupo.scale.x * Math.max(1, 1 / camera.aspect)).add(orb.target); orb.update(); }
   A.pintar();
 }
@@ -142,7 +142,12 @@ function armarGrupos() {
   }));
   const n = seg.cab, t = []; if (n) {
     for (const [k, l] of [['izq', 'izquierdo'], ['der', 'derecho']]) { const d = n.drenaje[k]; if (d) t.push(`Drenaje frontal ${l}: ${String(d.largo_mm).replace('.', ',')} mm desde el piso del seno hasta el meato medio${d.dudoso ? ' (dudoso: no hay aire continuo)' : ''}.`); }
-    const falta = ['Celdas anteriores', 'Celdas posteriores', 'Celdas mediales', 'Celdas laterales'].filter(x => !seg.grupos.some(g => g.nombre === x)); if (falta.length) t.push(`No se separaron: ${falta.join(', ').toLowerCase()}.`);
+    const IFAC = ['agger nasi', 'supra agger', 'supra agger frontal', 'bulla etmoidal', 'supra bulla', 'supra bulla frontal', 'supraorbitaria', 'septal frontal'];
+    for (const [k, l] of n.lamela_basal ? [['der', 'derecho'], ['izq', 'izquierdo']] : []) {
+      const c = n.celdas.filter(x => x.lado === k), hay = IFAC.filter(x => c.some(y => y.nombre === x)), no = IFAC.filter(x => !hay.includes(x));
+      t.push(`Receso ${l}: ${hay.length ? hay.join(', ') : 'ninguna celda con nombre'}. No se identificó: ${no.join(', ')}.`);
+    }
+    if (n.lamela_basal) t.push('Los nombres (clasificación IFAC) salen de la posición de cada celda: confirmalos en los cortes.');
     t.push(...n.avisos);
   }
   armarMedidas($('medidas'), n?.medidas, irAlCorte);

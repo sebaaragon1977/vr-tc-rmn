@@ -27,7 +27,7 @@ async function segmentar({ q, dims, matriz, lo, hi, esp, parche, grueso }) {
   decir('preparar'); gpu = await placa(); if (!gpu) throw new Error('Este navegador no puede usar la placa de video. Abrí esta página en Google Chrome, en la computadora.');
   const { loadPyodide } = await import('./lib/pyodide/pyodide.mjs'), py = await loadPyodide({ indexURL: raiz + 'lib/pyodide/' });
   await py.loadPackage(['numpy', 'scipy', 'scikit-image'], { messageCallback() {} });
-  for (const f of ['nucleo.py', 'medidas.py']) py.FS.writeFile('/home/pyodide/' + f, await (await fetch(raiz + 'segmentacion/' + f, { cache: 'no-cache' })).text());
+  for (const f of ['nucleo.py', 'medidas.py', 'ifac.py']) py.FS.writeFile('/home/pyodide/' + f, await (await fetch(raiz + 'segmentacion/' + f, { cache: 'no-cache' })).text());
   const correr = async (nombre, p) => {
     const s = await red(nombre), b = p.getBuffer('f32'), x = new Float32Array(b.data), forma = [...b.shape]; b.release(); p.destroy?.();
     return s.evaluar(x, forma);
