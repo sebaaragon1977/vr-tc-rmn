@@ -8,7 +8,7 @@ export async function leerSeg(blob) {
   const d = new DataView(b);
   if (b.byteLength < 8 || d.getUint32(0) !== 0x56534547) throw new Error('Ese archivo no es una segmentación de este visor.');
   const n = d.getUint32(4, true), cab = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)));
-  if (cab.version !== 1 || cab.estructuras.length > 47) throw new Error('La segmentación es de una versión que este visor no lee.');
+  if (cab.version !== 1 || cab.estructuras.length > 63) throw new Error('La segmentación es de una versión que este visor no lee.');
   return { ...cab, datos: b, base: 8 + n };
 }
 

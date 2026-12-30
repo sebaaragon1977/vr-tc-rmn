@@ -1,5 +1,5 @@
 // Botón Segmentar: lanza segmentador.js, muestra el avance y entrega el archivo .vrseg.
-const PASO = { preparar: 'Preparando el cálculo', cavidades: 'Buscando la nariz y los senos', vasos: 'Buscando la carótida', orbita: 'Segmentando ojos y nervio óptico', senos: 'Segmentando maxilares y frontal', calculo: 'Separando las celdas y buscando el drenaje del frontal' };
+const PASO = { preparar: 'Preparando el cálculo', cavidades: 'Buscando la nariz y los senos', vasos: 'Buscando la carótida', orbita: 'Segmentando ojos y nervio óptico', senos: 'Segmentando maxilares y frontal', calculo: 'Separando las celdas y buscando el drenaje del frontal. Midiendo Keros y Lund-Mackay' };
 const PESO = { cavidades: [.04, .2], vasos: [.2, .25], orbita: [.25, .45], senos: [.45, .88], calculo: [.88, 1] };
 
 export function iniciarBoton(A, { $, cargarSeg, movil }) {
@@ -10,7 +10,7 @@ export function iniciarBoton(A, { $, cargarSeg, movil }) {
     const placa = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
     if (!placa) { nota.textContent = 'Este navegador no puede hacer el cálculo. Abrí esta página en Google Chrome, en la computadora.'; return; }
     if (trabajo || e !== A.crudo) return;
-    const m = e.matriz, sep = [0, 1, 2].map(c => Math.hypot(m[c], m[4 + c], m[8 + c])), grueso = Math.max(...sep) > 1.5 ? ' Los cortes son gruesos: las celdas del receso pueden no separarse bien.' : '';
+    const m = e.matriz, sep = [0, 1, 2].map(c => Math.hypot(m[c], m[4 + c], m[8 + c])), grueso = (e.grueso || Math.max(...sep)) > 1.5 ? ' Los cortes son gruesos: las celdas del receso pueden no separarse bien.' : '';
     const t0 = performance.now(), w = trabajo = new Worker(new URL('./segmentador.js', import.meta.url), { type: 'module' }), mal = t => { parar(); nota.textContent = t; };
     barra.hidden = $('bCancelarSeg').hidden = false; barra.value = 0; nota.textContent = PASO.preparar; A.pintar();
     w.onerror = err => { console.error(err); if (w === trabajo) mal('No se pudo iniciar el cálculo. Recargá la página y probá de nuevo.'); };
@@ -25,7 +25,7 @@ export function iniciarBoton(A, { $, cargarSeg, movil }) {
         try { await cargarSeg(b); propia = b; $('bGuardarSeg').hidden = false; nota.textContent = `Listo en ${Math.max(1, Math.round((performance.now() - t0) / 60000))} min.${grueso} Es una estimación automática: controlala sobre la imagen.`; } catch (x) { console.error(x); nota.textContent = x.message; }
       }
     };
-    w.postMessage({ q: e.q, dims: e.dims, matriz: [...m], lo: e.lo, hi: e.hi, esp: Math.min(.6, Math.max(.55, Math.min(...sep))), parche });
+    w.postMessage({ q: e.q, dims: e.dims, matriz: [...m], lo: e.lo, hi: e.hi, esp: Math.min(.6, Math.max(.55, Math.min(...sep))), parche, grueso: e.grueso || Math.max(...sep) });
   }
   $('bSegmentar').onclick = () => segmentar(); $('bCancelarSeg').onclick = parar; $('bSegmentar').hidden = movil;
   $('bGuardarSeg').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(propia); a.download = 'segmentacion.vrseg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };

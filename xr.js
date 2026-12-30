@@ -35,9 +35,9 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
   let pagina = 0, BOT = PRINCIPAL, deCab = null, SEGUNDA = [];
   A.acc.pagina = n => { pagina = n; };
   function elegirPagina() {
-    if (deCab !== A.seg.cab) { deCab = A.seg.cab; pagina = 0; SEGUNDA = armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Solo drenaje frontal', () => false, 'soloDrenaje'], [() => 'Senos sólidos', () => A.seg.solido, 'solido'],
-      ...A.seg.grupos.slice(0, 15).map((g, i) => [() => g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : ''), () => g.ver, 'grupo', undefined, i, g.color])]); }
-    BOT = pagina ? SEGUNDA : PRINCIPAL;
+    if (deCab !== A.seg.cab) { deCab = A.seg.cab; pagina = 0; const N = 16, G = A.seg.grupos, hojas = Math.max(1, Math.ceil(G.length / N)); SEGUNDA = Array.from({ length: hojas }, (_, h) => armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Solo drenaje frontal', () => false, 'soloDrenaje'], [() => 'Senos sólidos', () => A.seg.solido, 'solido'], ...(hojas > 1 ? [[() => 'Más estructuras', () => false, 'pagina', undefined, (h + 1) % hojas + 1]] : []),
+      ...G.slice(h * N, h * N + N).map((g, j) => [g, h * N + j]).map(([g, i]) => [() => g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : ''), () => g.ver, 'grupo', undefined, i, g.color])])); }
+    BOT = pagina ? SEGUNDA[pagina - 1] || PRINCIPAL : PRINCIPAL;
   }
   let encima = -1, ultimo = '';
   function dibujar() {

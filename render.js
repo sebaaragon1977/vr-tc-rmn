@@ -18,7 +18,7 @@ uniform vec3 uLo, uHi, uDim, uBDim; uniform mat4 uA; uniform mat3 uNor;   // uA:
 uniform vec4 uPlano; uniform bool uPlanoOn;                                // en textura: dot(n,p)-d > 0 se quita
 uniform float uHueso, uPiel, uPaso; uniform bool uHuesoOn, uAireOn, uCorte; uniform int uPielModo;  // 0 no, 1 transparente, 2 sólida
 uniform vec2 uVent; uniform float uOpaco;                                  // opacidad de hueso y piel
-uniform bool uEtiOn; uniform sampler3D uEti; uniform mat4 uEtiM; uniform vec4 uPal[48];
+uniform bool uEtiOn; uniform sampler3D uEti; uniform mat4 uEtiM; uniform vec4 uPal[64];
 in vec3 vTex; flat in vec3 vCam; out vec4 color;
 
 vec2 vol(vec3 p) { return texture(uVol, p).rg; }
@@ -107,7 +107,7 @@ export class Volumen {
       uVol: null, uBlo: null, uRel: null, uRelOn: false, uRelMarca: true, uLo: new THREE.Vector3(), uHi: new THREE.Vector3(1, 1, 1), uDim: new THREE.Vector3(1, 1, 1), uBDim: new THREE.Vector3(1, 1, 1),
       uA: new THREE.Matrix4(), uNor: new THREE.Matrix3(), uPlano: new THREE.Vector4(), uPlanoOn: false, uHueso: .4, uPiel: .2, uPaso: .0008,
       uHuesoOn: true, uAireOn: false, uCorte: true, uPielModo: 1, uVent: new THREE.Vector2(.2, .6), uOpaco: 1,
-      uEtiOn: false, uEti: null, uEtiM: new THREE.Matrix4(), uPal: Array.from({ length: 48 }, () => new THREE.Vector4(0, 0, 0, 0))
+      uEtiOn: false, uEti: null, uEtiM: new THREE.Matrix4(), uPal: Array.from({ length: 64 }, () => new THREE.Vector4(0, 0, 0, 0))
     }).map(([k, value]) => [k, { value }]));
     const g = new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5);
     this.malla = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, side: THREE.BackSide, transparent: true }));

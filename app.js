@@ -4,6 +4,7 @@ import { prepararVolumen } from './volumen.js';
 import { leerDicom } from './dicom.js';
 import { Volumen } from './render.js';
 import { Segmentos, leerSeg } from './segmentos.js';
+import { armarMedidas } from './medidas.js';
 import { iniciarBoton } from './botonseg.js';
 import { iniciarXR } from './xr.js';
 
@@ -103,6 +104,15 @@ A.acc = {
   siguiente() { const l = A.estudios, i = l.findIndex(e => e.id === A.estudio.id); abrir(l[(i + 1) % l.length]); }
 };
 const planoInicial = () => { $('pos').value = 0; $('giro').value = 90; $('inc').value = 0; moverPlano(); };
+// Plano coronal por un punto del paciente (LPS, mm), con la cámara de frente y solo las estructuras de la base a la vista
+function irAlCorte(punto, normal) {
+  const p = V3(...punto).applyMatrix4(vol.aEscena), n = V3(...normal).transformDirection(vol.aEscena), g = THREE.MathUtils.radToDeg(Math.atan2(n.x, n.z)), i = THREE.MathUtils.radToDeg(Math.asin(n.y)), d = n.dot(p);
+  $('pos').value = Math.round(d * 1000); $('giro').value = Math.round(g); $('inc').value = Math.round(i); moverPlano();
+  plano.quaternion.setFromUnitVectors(V3(0, 0, 1), n); plano.position.copy(n).multiplyScalar(d); plano.visible = true; A.seguirMano = false; A.ver.corte = true;
+  seg.grupos.forEach(g => { g.ver = /etmoidal|lamela|dehiscencia/i.test(g.nombre) && !/celdas/i.test(g.nombre); }); seg.aplicar();
+  if (!renderer.xr.isPresenting) { zoomA = 0; grupo.updateMatrixWorld(); orb.target.copy(p).applyMatrix4(grupo.matrixWorld); camera.position.copy(n).transformDirection(grupo.matrixWorld).multiplyScalar(.13 * grupo.scale.x * Math.max(1, 1 / camera.aspect)).add(orb.target); orb.update(); }
+  A.pintar();
+}
 function moverPlano() {
   const g = THREE.MathUtils.degToRad(+$('giro').value), i = THREE.MathUtils.degToRad(+$('inc').value);
   plano.quaternion.setFromEuler(new THREE.Euler(-i, g, 0, 'YXZ')); plano.position.copy(V3(0, 0, 1).applyQuaternion(plano.quaternion).multiplyScalar(+$('pos').value / 1000));
@@ -135,6 +145,7 @@ function armarGrupos() {
     const falta = ['Celdas anteriores', 'Celdas posteriores', 'Celdas mediales', 'Celdas laterales'].filter(x => !seg.grupos.some(g => g.nombre === x)); if (falta.length) t.push(`No se separaron: ${falta.join(', ').toLowerCase()}.`);
     t.push(...n.avisos);
   }
+  armarMedidas($('medidas'), n?.medidas, irAlCorte);
   $('resumenSeg').replaceChildren(...t.map(x => { const li = document.createElement('li'); li.textContent = x; return li; }));
 }
 async function cargarSeg(blob, propia) {

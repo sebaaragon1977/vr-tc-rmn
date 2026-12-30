@@ -17,6 +17,7 @@ Visor web para computadora y Meta Quest (WebXR). Todo corre en el navegador: los
 - `volumen.js`: prepara el volumen. El canal G de la textura es una etiqueta por voxel (exterior, cuerpo, aire), pensado para sumar segmentación.
 - `relleno.js`: cierre de huecos óseos, en un trabajador aparte.
 - `segmentos.js`: estructuras y recorrido del drenaje. `botonseg.js`, `segmentador.js`, `red3d.js`: botón Segmentar; el último corre las redes en la placa de video (WebGPU).
+- `segmentacion/medidas.py`: Keros, riesgo en la lamela lateral, arterias etmoidales, dehiscencias y Lund-Mackay. `medidas.js`: el panel que los muestra.
 - `segmentacion/nucleo.py`: el cálculo, compartido por el botón y `segmentar.py`. `segmentacion/exportar.py`: pasa las redes a `modelos/`.
 - `dicom.js`: lectura de DICOM. `datos/`: estudios de muestra.
 
@@ -35,6 +36,9 @@ También se puede hacer sin navegador, con Python 3.10 o más nuevo:
 - **Celdas y senos velados:** sin aire, se buscan los compartimientos de partes blandas rodeados de pared ósea; el maxilar y el frontal salen del contorno de la red. Se muestran en un tono más oscuro. Probado solo con celdas veladas de forma simulada.
 - **Estimado, no medido:** carótida petrosa y paraselar, y maxilar interna. Sin contraste se trazan por referencias óseas.
 - **Límites:** no está validado contra segmentaciones manuales. Necesita senos aireados y cortes de 1 mm o menos para separar bien el receso.
+- **Keros:** profundidad de la fosa olfatoria corte por corte, con la cabeza enderezada por las órbitas (I menos de 3,5 mm, II menos de 7,5 mm, III desde 7,5 mm). El riesgo sale solo de esa profundidad. Si el hueso del techo no se distingue, no se informa.
+- **Arterias etmoidales:** se buscan cerca de su posición habitual (16 y 5 mm por delante del conducto óptico). La posterior rara vez se distingue. La dehiscencia solo se evalúa con cortes de 1 mm o menos y la arteria bien visible.
+- **Lund-Mackay:** 0 menos de 10 % ocupado, 2 más de 93 %, 1 en el medio. Si el maxilar no tiene aire, el complejo osteomeatal se da por bloqueado. Probado con TC normales y con senos ocupados de forma simulada, no con poliposis reales.
 
 ## Datos de muestra
 CT-MR Brain y CBCT-MR Head de [3D Slicer](https://github.com/Slicer/Slicer/blob/main/Modules/Scripted/SampleData/SampleData.py), donados por las personas estudiadas para uso sin restricciones. La segmentación de la TC de cabeza se generó con `segmentar.py`. Fueron remuestreados y convertidos a 8 bits.

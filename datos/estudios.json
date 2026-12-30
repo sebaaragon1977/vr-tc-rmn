@@ -6,6 +6,7 @@
   "modalidad": "CT",
   "archivo": "datos/tc-cabeza.bin",
   "segmentacion": "datos/tc-cabeza.vrseg",
+  "grueso": 2.5,
   "dims": [
    381,
    417,

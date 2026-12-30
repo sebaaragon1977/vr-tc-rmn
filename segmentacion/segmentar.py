@@ -29,7 +29,7 @@ def leer(ruta):
     e = np.array(im.GetSpacing()); R = np.array(im.GetDirection()).reshape(3, 3) * e
     if e.max() > 1.5: print(f'Atención: cortes de {e.max():.1f} mm. Para el receso frontal conviene 1 mm o menos.')
     q = np.clip(sitk.GetArrayFromImage(im).transpose(2, 1, 0), -1000, 3000).astype(np.float32)
-    return q, np.c_[R, im.GetOrigin()], float(np.clip(e.min(), .5, .6))
+    return q, np.c_[R, im.GetOrigin()], float(np.clip(e.min(), .5, .6)), float(e.max())
 
 def cargar(nombre):
     """Red de nnU-Net lista para usar, con la salida reducida a las clases que hacen falta."""
@@ -51,17 +51,23 @@ def cargar(nombre):
 def main():
     a = argparse.ArgumentParser(); a.add_argument('estudio'); a.add_argument('salida'); a = a.parse_args(); t = time.time()
     import torch
-    disp = 'cuda' if torch.cuda.is_available() else 'cpu'; q, A, esp = leer(a.estudio); v, M = nucleo.remuestrear(q, A, esp); print('Volumen', v.shape, f'{esp:.2f} mm'); act = {}
+    disp = 'cuda' if torch.cuda.is_available() else 'cpu'; q, A, esp, grueso = leer(a.estudio); v, M = nucleo.remuestrear(q, A, esp); print('Volumen', v.shape, f'{esp:.2f} mm'); act = {}
     async def correr(n, x):
         if n not in act: act.clear(); act[n] = cargar(n).to(disp)
         with torch.inference_mode(): return act[n](torch.from_numpy(x)[None, None].to(disp))[0].float().cpu().numpy()
-    try: b, cab = asyncio.run(nucleo.segmentar(v, esp, M, correr, lambda n, i, k: print(f'\r{n}: {i + 1} de {k}   ', end='', flush=True)))
+    try: b, cab = asyncio.run(nucleo.segmentar(v, esp, M, correr, lambda n, i, k: print(f'\r{n}: {i + 1} de {k}   ', end='', flush=True), grueso=grueso))
     except nucleo.Aviso as e: sys.exit(str(e))
     Path(a.salida).write_bytes(b); print()
     for s in cab['estructuras']: print(f"  {s['clave']:24s}{s['volumen_ml']:8.2f} ml  confianza {s['confianza']}")
     for k, d in cab['drenaje'].items(): print('  drenaje', k, {x: y for x, y in d.items() if x != 'puntos'})
     for c in cab['celdas']: print('  celda', c)
     for x in cab['avisos']: print('  Aviso:', x)
+    m = cab['medidas']
+    for k, x in m['keros'].items(): print(f"  Keros {k}: {x['tipo']}, {x['mm']} mm, riesgo {x['riesgo']}")
+    for k, x in m['arterias'].items():
+        for q, y in x.items(): print(f"  Etmoidal {q} {k}: {y['estado']}", {c: y[c] for c in ('prof', 'conducto', 'colgante', 'dehiscencias') if c in y})
+    print('  Lund-Mackay:', m['lund']['total'], {k: {c: x['puntos'] for c, x in m['lund'][k].items() if c != 'total'} for k in ('izq', 'der')})
+    for x in m['avisos']: print('  Aviso:', x)
     print(f'Listo en {time.time() - t:.0f} s: {a.salida} ({len(b) / 1e6:.1f} MB)')
 
 if __name__ == '__main__': main()

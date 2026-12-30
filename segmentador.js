@@ -23,16 +23,16 @@ async function red(nombre) {
   sesion = new Red(gpu, pesos, JSON.parse(new TextDecoder().decode(m))); actual = nombre; return sesion;
 }
 
-async function segmentar({ q, dims, matriz, lo, hi, esp, parche }) {
+async function segmentar({ q, dims, matriz, lo, hi, esp, parche, grueso }) {
   decir('preparar'); gpu = await placa(); if (!gpu) throw new Error('Este navegador no puede usar la placa de video. Abrí esta página en Google Chrome, en la computadora.');
   const { loadPyodide } = await import('./lib/pyodide/pyodide.mjs'), py = await loadPyodide({ indexURL: raiz + 'lib/pyodide/' });
   await py.loadPackage(['numpy', 'scipy', 'scikit-image'], { messageCallback() {} });
-  py.FS.writeFile('/home/pyodide/nucleo.py', await (await fetch(raiz + 'segmentacion/nucleo.py', { cache: 'no-cache' })).text());
+  for (const f of ['nucleo.py', 'medidas.py']) py.FS.writeFile('/home/pyodide/' + f, await (await fetch(raiz + 'segmentacion/' + f, { cache: 'no-cache' })).text());
   const correr = async (nombre, p) => {
     const s = await red(nombre), b = p.getBuffer('f32'), x = new Float32Array(b.data), forma = [...b.shape]; b.release(); p.destroy?.();
     return s.evaluar(x, forma);
   };
-  py.globals.set('_q', q); py.globals.set('_correr', correr); py.globals.set('_avance', (n, i, t) => decir(n, i, t)); py.globals.set('_d', py.toPy({ dims, matriz, lo, hi, esp, parche }));
+  py.globals.set('_q', q); py.globals.set('_correr', correr); py.globals.set('_avance', (n, i, t) => decir(n, i, t)); py.globals.set('_d', py.toPy({ dims, matriz, lo, hi, esp, parche, grueso }));
   const sal = await py.runPythonAsync(`
 import sys, warnings; sys.path.insert(0, '/home/pyodide'); warnings.simplefilter('ignore')
 import numpy as np, nucleo
@@ -43,7 +43,7 @@ async def _hacer():
     v, M = nucleo.remuestrear(q, _d['matriz'], _d['esp'], 0.); del q; v *= (hi - lo) / 255; v += lo; np.maximum(v, -1000, out=v)
     async def correr(n, x):
         p = create_proxy(x); r = await _correr(n, p); a = np.asarray(r.to_py(), np.float32); return a.reshape((-1,) + x.shape)
-    try: return ['ok', (await nucleo.segmentar(v, _d['esp'], M, correr, _avance, tuple(_d['parche'])))[0]]
+    try: return ['ok', (await nucleo.segmentar(v, _d['esp'], M, correr, _avance, tuple(_d['parche']), _d['grueso']))[0]]
     except nucleo.Aviso as e: return ['aviso', str(e)]
 await _hacer()`);
   const [t, r] = sal.toJs(); if (t === 'aviso') throw new Error(r); return r;

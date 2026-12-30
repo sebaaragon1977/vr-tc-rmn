@@ -7,6 +7,7 @@ from skimage.graph import MCP_Geometric
 from skimage.measure import marching_cubes
 from skimage.morphology import convex_hull_image
 from skimage.segmentation import watershed
+import medidas
 
 class Aviso(Exception): pass                                                   # error que se le muestra a la persona
 
@@ -89,6 +90,13 @@ def cresta(v, s):
     r = np.clip((a * (b * c - yz * yz) - xy * (xy * c - yz * xz) + xz * (xy * yz - b * xz)) / (2 * p ** 3), -1, 1)
     return np.maximum(0, -(q + 2 * p * np.cos(np.arccos(r) / 3 + 2 * np.pi / 3))) * s * s
 
+def ruido(v, esp, zt):
+    """Volumen y umbral de pared para buscar celdas veladas. En una TC ruidosa el grano del cerebro parece pared: se suaviza y se sube el umbral hasta que deje de parecerlo."""
+    c = nd.gaussian_filter(v, .45 / esp); c = (c > -20) & (c < 125); c[:, :, :int(zt + 3 / esp)] = 0; q = nd.distance_transform_edt(c) * esp > 4
+    if q.sum() * esp ** 3 < 5000: return v, 90
+    s = float(v[q].std()); v = nd.gaussian_filter(v, min(.9, .3 + s / 90)) if s > 12 else v
+    V = np.maximum(v, -150); return v, max(90, float(np.percentile((nd.gaussian_filter(V, .5) + 2 * cresta(V, .48 / esp))[q], 99.5)))
+
 def velados(v, esp, caja, orbita, nas, umbral=90):
     """Celdas sin aire: compartimientos de densidad de partes blandas rodeados de pared ósea. Devuelve etiquetas (0 = nada) y las paredes."""
     out, pared = np.zeros(v.shape, np.int32), np.zeros(v.shape, bool); o = nd.find_objects(caja.astype(int))
@@ -125,7 +133,7 @@ def suavizar(p, s=2.):
 
 LADO = {-1: 'izq', 1: 'der'}; TEXTO = {-1: 'izquierdo', 1: 'derecho'}
 
-def analizar(v, esp, S):
+def analizar(v, esp, S, grueso=1.):
     """v: TC en la caja facial. S: salidas de las redes. Devuelve máscaras, líneas y avisos."""
     cav, vas, sen, orb = S['cavidades'], S['vasos'], S['senos'], S['orbita']; mm = 1 / esp; X = np.arange(v.shape[0])[:, None, None]; Z = np.arange(v.shape[2])
     E, lineas, avisos, info = {}, {}, [], {}
@@ -152,18 +160,20 @@ def analizar(v, esp, S):
     # celdas veladas: se suman como cuencas propias
     zt = np.argwhere(sen == 5)[:, 2].max() if (sen == 5).any() else np.argwhere(nas)[:, 2].max() - 11 * mm; zo = max(np.argwhere(orb > 0)[:, 2].max() if (orb > 0).any() else 0, np.argwhere(nas)[:, 2].max()) + 8 * mm; Y = np.arange(v.shape[1])[None, :, None]
     caja = cab & (abs(X - mid) * esp < 38) & (Y > yr - 34 * mm) & (Y < np.argwhere(nas)[:, 1].max() + 4 * mm) & (Z > zt - (14 + 14 * (Y < yr + 6 * mm)) * mm) & (Z < zo) & (sen != 5) & (sen != 6)
-    vel, pared = velados(v, esp, caja, orbita, nas); q = vel.max()
+    vs, umbral = ruido(v, esp, np.argwhere(nas)[:, 2].max()); craneo = medidas.base_craneo(v, esp, S, cresta); caja &= ~medidas.al_volumen(craneo, craneo['w'] == 1, v.shape) if craneo else True   # adentro del cráneo no hay celdas
+    vel, pared = velados(vs, esp, caja, orbita, nas, umbral); q = vel.max()
     if q: c = np.array(nd.center_of_mass(vel > 0, vel, np.arange(1, q + 1))); bien = np.r_[False, (abs(c[:, 0] - mid) * esp < 24) & (c[:, 1] > yr - 16 * mm) & (c[:, 2] > zt - (13 + 9 * (c[:, 1] < yr + 6 * mm)) * mm)]; vel = (np.cumsum(bien) * bien)[vel]
     w = np.where((w == 0) & (vel > 0), vel + n0 - 1, w); n = w.max() + 1; velada = np.arange(n) >= n0
     vol = np.bincount(w.ravel(), minlength=n) * esp ** 3; cen = np.vstack([[0, 0, 0], nd.center_of_mass(w > 0, w, np.arange(1, n))])
     frac = lambda M: np.bincount(w[M], minlength=n) * esp ** 3 / np.maximum(vol, 1e-9)
+    far, alto_nariz = frac(nas | (cav == 11)), np.argwhere(nas)[:, 2].max() - 24 * mm   # el aire de la rinofaringe no es esfenoides
     fn, fm, ff, fc = frac(nas), frac(sen == 5), frac(sen == 6), frac(cab)
     libre = np.arange(n) > 0; libre &= (fc > .5) & (fn < .35) & (fm < .2)
     # frontal: celdas que la red reconoce como frontal, de cada lado de su tabique
     fr = {l: np.flatnonzero(libre & (ff > .5) & ((cen[:, 0] - mid) * l > 0)) for l in (-1, 1)}
     # esfenoides: celdas que llegan más atrás que el comienzo de la rinofaringe
     lim = nd.find_objects(w); atras = np.array([9999] + [s[1].start if s else 9999 for s in lim])
-    esf = np.flatnonzero(libre & (atras < yr - 3 * mm) & (abs(cen[:, 0] - mid) * esp < 25) & (cen[:, 1] < yr + 9 * mm) & (vol > 60) & (ff < .1))
+    esf = np.flatnonzero(libre & (atras < yr - 3 * mm) & (abs(cen[:, 0] - mid) * esp < 25) & (cen[:, 1] < yr + 9 * mm) & (vol > 60) & (ff < .1) & (far < .3) & (cen[:, 2] > alto_nariz))
     me = np.isin(w, esf); ye = np.percentile(np.argwhere(me)[:, 1], 98) if me.any() else yr + 10 * mm
     if not me.any(): avisos.append('No se reconoció el esfenoides.')
     for l in (-1, 1):
@@ -267,6 +277,7 @@ def analizar(v, esp, S):
             I = nd.binary_erosion(M, iterations=2); f = float((L[I if I.any() else M] > -500).mean())
             if f > .85: E[f'{c}_vel_{LADO[l]}'] = E.pop(f'{c}_{LADO[l]}')
             elif f > .1: avisos.append(f'{t} {TEXTO[l]}: velado en parte ({100 * f:.0f} %).')
+    m, li, info['medidas'] = medidas.medir(v, esp, S, E, craneo, pared, orbita, mid, grueso); E.update(m); lineas.update(li)
     return E, lineas, avisos, info
 
 # ---------- Salida ----------
@@ -276,10 +287,12 @@ GRUPOS = [('ojo', 'Ojo', 'Ojos', 'e8eef2', 'buena'), ('optico', 'Nervio óptico'
           ('etmoides', 'Celdas etmoidales', 'Etmoides', '58c48f', 'media'), ('esfenoides', 'Seno esfenoidal', 'Esfenoides', 'a07be8', 'media'),
           ('frontal', 'Seno frontal', 'Seno frontal', '35c5d6', 'media'), ('drenaje', 'Drenaje frontal', 'Drenaje frontal', 'ffffff', 'media'),
           ('celda_anterior', 'Celdas anteriores del receso', 'Celdas anteriores', 'ffa52e', 'media'), ('celda_posterior', 'Celdas posteriores del receso', 'Celdas posteriores', 'b8e04a', 'media'),
-          ('celda_medial', 'Celdas mediales del receso', 'Celdas mediales', 'ff6ee0', 'media'), ('celda_lateral', 'Celdas laterales del receso', 'Celdas laterales', 'c98a5a', 'media')]
+          ('celda_medial', 'Celdas mediales del receso', 'Celdas mediales', 'ff6ee0', 'media'), ('celda_lateral', 'Celdas laterales del receso', 'Celdas laterales', 'c98a5a', 'media'),
+          ('dehiscencia', 'Posible dehiscencia del canal etmoidal', 'Posible dehiscencia', 'ff2020', 'media'), ('etmant', 'Arteria etmoidal anterior', 'Etmoidal anterior', 'ff4b4b', 'media'), ('etmant_est', 'Arteria etmoidal anterior', 'Etmoidal anterior', 'ff9d8a', 'estimada'),
+          ('etmpost', 'Arteria etmoidal posterior', 'Etmoidal posterior', 'd8453f', 'media'), ('lamela', 'Lamela lateral', 'Lamela lateral', 'ffc21a', 'media')]
 # variante velada de cada seno o celda: mismo grupo, tono más oscuro
 GRUPOS = [x for c, n, g, k, f in GRUPOS for x in [(c, n, g, k, f)] + ([(c + '_vel', n + ' (velado)', g, ''.join(f'{int(int(k[i:i + 2], 16) * .5):02x}' for i in (0, 2, 4)), 'media')] if c in ('maxilar', 'etmoides', 'esfenoides', 'frontal') or c.startswith('celda') else [])]
-RADIO = {'carotida_est': 2.4, 'maxint_est': 1.3}
+RADIO = {'carotida_est': 2.4, 'maxint_est': 1.3, 'etmant': .8, 'etmant_est': .8, 'etmpost': .8}
 
 def guardar(forma, esp, a_lps, E, lineas, avisos, info):
     lps = lambda p: (np.c_[p, np.ones(len(p))] @ a_lps.T)[:, :3]
@@ -291,6 +304,7 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
             if clave in RADIO and T is not None:                                   # línea estimada: tubo
                 M = np.ones(forma, bool); M[tuple(np.clip(np.round(T), 0, np.array(forma) - 1).astype(int).T)] = 0; M = nd.distance_transform_edt(M) * esp < RADIO[clave]
             if M is None or not np.any(M): continue
+            if len(estr) >= 63: break                                          # tope de la paleta del visor
             i = len(estr) + 1; G[M & (G == 0)] = i; o = nd.find_objects(M.astype(int))[0]; o = tuple(slice(max(0, s.start - 3), s.stop + 3) for s in o)
             f = nd.gaussian_filter(np.pad(M[o].astype(np.float32), 1), .8); volu = M.sum() * esp ** 3
             V, C, _, _ = marching_cubes(f, .45, step_size=2 if volu > 4000 else 1); V = lps(V - 1 + [s.start for s in o]); lo, hi = V.min(0), V.max(0)
@@ -304,12 +318,17 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
         d = info.get('drenaje_' + k)
         if d: d['estrecho_lps'] = lps(np.array([d.pop('estrecho')], float))[0].round(2).tolist(); rec[k] = dict(puntos=lps(lineas['drenaje_' + k]).round(2).tolist(), **d)
     o = nd.find_objects((G > 0).astype(int))[0]; g = G[o]; M = a_lps.copy(); M[:3, 3] = lps(np.array([[s.start for s in o]], float))[0]
-    cab = dict(version=1, estructuras=estr, drenaje=rec, celdas=[{a: b for a, b in c.items() if a != 'centro'} for c in info.get('celdas_receso', [])], avisos=avisos,
+    med = info.get('medidas') or {}; pto = lambda p: lps(np.array([p], float))[0].round(2).tolist()
+    def a_lps_todo(o):
+        if isinstance(o, dict): return {k: a_lps_todo(x) for k, x in o.items()}
+        return [a_lps_todo(x) for x in o] if isinstance(o, list) else pto(o) if isinstance(o, np.ndarray) else o
+    if 'normal' in med: n = a_lps[:3, :3] @ np.array(med['normal']); med['normal'] = (n / np.linalg.norm(n)).round(4).tolist()
+    cab = dict(version=1, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=[{a: b for a, b in c.items() if a != 'centro'} for c in info.get('celdas_receso', [])], avisos=avisos,
                etiquetas=dict(dims=list(g.shape), matriz=M[:3].ravel().tolist(), datos=meter(np.asfortranarray(g).ravel('F'))))
     j = json.dumps(cab, ensure_ascii=False).encode(); j += b' ' * (-(8 + len(j)) % 4)
     return gzip.compress(b'VSEG' + struct.pack('<I', len(j)) + j + bytes(blob), 6, mtime=0), cab
 
-async def segmentar(v, esp, M, correr, avance=lambda *a: None, parche=PARCHE):
+async def segmentar(v, esp, M, correr, avance=lambda *a: None, parche=PARCHE, grueso=1.):
     """v, M: salida de remuestrear. Devuelve el archivo .vrseg y su cabecera."""
     lo, hi, S = await redes(v, esp, correr, avance, parche); avance('calculo', 0, 1); T = np.eye(4); T[:3, 3] = lo
-    c = v[tuple(slice(*s) for s in zip(lo, hi))].astype(np.float32); return guardar(c.shape, esp, M @ T, *analizar(c, esp, S))
+    c = v[tuple(slice(*s) for s in zip(lo, hi))].astype(np.float32); return guardar(c.shape, esp, M @ T, *analizar(c, esp, S, grueso))
