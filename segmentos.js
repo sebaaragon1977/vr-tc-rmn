@@ -51,7 +51,7 @@ function cartel(texto, color) {                                           // car
 export class Segmentos {
   constructor(vol, grupo) { this.vol = vol; this.raiz = new THREE.Group(); this.raiz.matrixAutoUpdate = false; grupo.add(this.raiz); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.solido = true; this.carteles = []; this.nombres = true; this.puntoG = new THREE.SphereGeometry(1.15, 14, 10); }
   quitar() {
-    for (const c of this.carteles) { c.s.material.map.dispose(); c.s.material.dispose(); } this.carteles = []; this.raiz.traverse(o => { if (o.isMesh) { if (o.geometry !== this.puntoG) o.geometry.dispose(); o.material.dispose(); } }); this.raiz.clear(); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.cab = null;
+    for (const c of this.carteles) { c.s.material.map.dispose(); c.s.material.dispose(); } this.carteles = []; this.raiz.traverse(o => { if (o.isMesh) { if (o.geometry !== this.puntoG) o.geometry.dispose(); o.material.dispose(); } }); this.raiz.clear(); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.camino = []; this.cab = null;
     const u = this.vol.u; u.uEtiOn.value = false; u.uEti.value?.dispose(); u.uEti.value = null;
   }
   material(color, alfa, orden) {
@@ -83,11 +83,35 @@ export class Segmentos {
   ponerSolido(si) {
     this.solido = si; for (const m of this.aire) { const fijo = m.userData.tenue || !si, a = m.material; a.uniforms.uAlfa.value = fijo ? .3 : 1; a.transparent = fijo; a.depthWrite = !fijo; a.side = fijo ? THREE.FrontSide : THREE.DoubleSide; a.needsUpdate = true; m.renderOrder = fijo ? 8 : 1; }
   }
+  grupoDe(n, color, conf) { let g = this.grupos.find(g => g.nombre === n); if (!g) this.grupos.push(g = { nombre: n, color, conf, ver: true, mallas: [], ids: [], ml: 0 }); return g; }
+  // Recorridos animados y anillos. Con una cirugía virtual hecha, el recorrido original queda como una línea fina gris.
+  dibujarVias() {
+    const viejas = [...(this.camino || []), ...this.velos, ...this.caras.flatMap(c => c.mallas)]; for (const m of viejas) { this.raiz.remove(m); if (m.geometry !== this.puntoG) m.geometry.dispose(); m.material.dispose(); }
+    this.camino = []; this.velos = []; this.caras = []; this.gotas = []; for (const n of [CAMINO, ESTRECHO]) { const g = this.grupos.find(g => g.nombre === n); if (g) { g.mallas = []; g.dudoso = false; } }
+    const tubos = [];
+    for (const d of Object.values(this.vias)) {
+      const curva = q => new THREE.CatmullRomCurve3(q.map(p => new THREE.Vector3(...p)), false, 'centripetal'), c = curva(d.puntos), k = this.grupoDe(CAMINO, '#ffffff'); if (d.dudoso) k.dudoso = true;
+      const malla = (g, color, grupo = k) => { const m = new THREE.Mesh(g, this.material(color, 1)); m.renderOrder = 1; m.userData.color = color; this.raiz.add(m); grupo.mallas.push(m); this.velo(m); this.camino.push(m); return m; };
+      tubos.push(malla(new THREE.TubeGeometry(c, 90, .55, 8), 0xffffff)); if (d.antes) malla(new THREE.TubeGeometry(curva(d.antes), 90, .22, 6), 0x9aa5a8);
+      for (let i = 0; i < 6; i++) { const p = malla(this.puntoG, 0x2f7dff); Object.assign(p.userData, { c, f: i / 6, largo: c.getLength() }); this.gotas.push(p); tubos.push(p); }
+      if (d.punto) {                                                          // anillo en el punto más estrecho
+        const m = malla(new THREE.TorusGeometry(Math.max(1.1, d.mm / 2 + .5), .32, 10, 36), 0xf2b13c, this.grupoDe(ESTRECHO, '#f2b13c')); m.position.set(...d.punto); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.eje));
+        m.updateMatrix(); m.userData.nombre = `${ESTRECHO} del drenaje: ${String(d.mm).replace('.', ',')} mm`;
+      }
+    }
+    this.armarCaras(tubos);
+  }
+  // Celdas abiertas en la cirugía virtual: se sacan del 3D y se oscurecen en el corte. abiertas: claves; huecos: índices de la grilla de etiquetas
+  ponerAbiertas(abiertas, huecos) {
+    for (const g of this.grupos) for (const m of g.mallas) if (m.name) m.userData.abierta = abiertas.has(m.name);
+    const { datos } = this.cab.etiquetas, t = this.vol.u.uEti.value, D = t.image.data; D.set(new Uint8Array(this.cab.datos, this.cab.base + datos[0], datos[1])); for (const i of huecos) D[i] = 63;
+    t.needsUpdate = true; this.vol.u.uPal.value[63].set(.03, .1, .14, 1); this.dibujarVias(); this.aplicar(); this.claveCorte = null;
+  }
   poner(s) {
     this.quitar(); this.cab = s; const u = this.vol.u;
     this.raiz.matrix.copy(this.vol.aEscena); this.raiz.matrixWorldNeedsUpdate = true;
     this.aTex = this.vol.inv.clone().multiply(this.vol.aEscena);            // LPS (mm) → textura del volumen
-    const G = (n, color, conf) => { let g = this.grupos.find(g => g.nombre === n); if (!g) this.grupos.push(g = { nombre: n, color, conf, ver: true, mallas: [], ids: [], ml: 0 }); return g; };
+    const G = (...a) => this.grupoDe(...a);
     for (const e of s.estructuras) {
       const q = new Uint16Array(s.datos, s.base + e.v[0], e.v[1]), P = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const a = i % 3; P[i] = e.lo[a] + q[i] / 65535 * (e.hi[a] - e.lo[a]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(s.datos, s.base + e.c[0], e.c[1]), 1)); g.computeVertexNormals();
@@ -95,22 +119,12 @@ export class Segmentos {
       const k = G(e.grupo, '#' + e.color, e.confianza); k.mallas.push(m); k.ids.push(e.id); if (e.confianza === 'estimada') k.estimada = true;
       u.uPal.value[e.id].set((color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255, 1);
     }
-    const camino = [];
-    for (const d of Object.values(s.drenaje)) {
-      const c = new THREE.CatmullRomCurve3(d.puntos.map(p => new THREE.Vector3(...p)), false, 'centripetal'), k = G(CAMINO, '#ffffff'), color = 0xffffff; if (d.dudoso) k.dudoso = true;
-      const malla = (g, color) => { const m = new THREE.Mesh(g, this.material(color, 1)); m.renderOrder = 1; m.userData.color = color; this.raiz.add(m); k.mallas.push(m); this.velo(m); camino.push(m); return m; };
-      malla(new THREE.TubeGeometry(c, 90, .55, 8), color);
-      for (let i = 0; i < 6; i++) { const p = malla(this.puntoG, 0x2f7dff); Object.assign(p.userData, { c, f: i / 6, largo: c.getLength() }); this.gotas.push(p); }
-    }
-    for (const d of Object.values(s.drenaje)) if (d.via?.punto) {              // anillo en el punto más estrecho
-      const m = new THREE.Mesh(new THREE.TorusGeometry(Math.max(1.1, d.via.mm / 2 + .5), .32, 10, 36), this.material(0xf2b13c, 1)); m.position.set(...d.via.punto); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.via.eje));
-      m.userData = { color: 0xf2b13c, nombre: `${ESTRECHO} del drenaje: ${String(d.via.mm).replace('.', ',')} mm` }; m.updateMatrix(); this.raiz.add(m); G(ESTRECHO, '#f2b13c').mallas.push(m); this.velo(m);
-    }
+    this.vias = Object.fromEntries(Object.entries(s.drenaje).map(([k, d]) => [k, { puntos: d.puntos, dudoso: d.dudoso, punto: d.via?.punto, eje: d.via?.eje, mm: d.via?.mm }])); this.dibujarVias();
     for (const g of this.grupos) for (const m of g.mallas) if (CON_CARTEL.test(m.name)) {
       m.geometry.computeBoundingBox(); const c = cartel(g.nombre, g.color); m.geometry.boundingBox.getCenter(c.position); this.raiz.add(c); this.carteles.push({ s: c, m, centro: c.position.clone(), grupo: g.nombre, id: s.estructuras.find(e => e.clave === m.name).id });
     }
-    this.armarCaras(camino); this.ponerSolido(this.solido);
-    const { dims: [x, y, z], matriz, datos } = s.etiquetas, t = new THREE.Data3DTexture(new Uint8Array(s.datos, s.base + datos[0], datos[1]), x, y, z);
+    this.ponerSolido(this.solido);
+    const { dims: [x, y, z], matriz, datos } = s.etiquetas, t = new THREE.Data3DTexture(new Uint8Array(s.datos, s.base + datos[0], datos[1]).slice(), x, y, z);
     t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; u.uEti.value = t; u.uEtiOn.value = true;
     const deTex = new THREE.Matrix4().set(x, 0, 0, -.5, 0, y, 0, -.5, 0, 0, z, -.5, 0, 0, 0, 1);
     u.uEtiM.value.copy(new THREE.Matrix4().set(...matriz, 0, 0, 0, 1).multiply(deTex)).invert().multiply(this.vol.aEscena.clone().invert()).multiply(u.uA.value);
@@ -123,21 +137,22 @@ export class Segmentos {
   }
   dentro(q) { const u = this.vol.u, L = u.uLo.value, H = u.uHi.value; return q.x >= L.x - .002 && q.y >= L.y - .002 && q.z >= L.z - .002 && q.x <= H.x + .002 && q.y <= H.y + .002 && q.z <= H.z + .002 && !(u.uPlanoOn.value && u.uPlano.value.x * q.x + u.uPlano.value.y * q.y + u.uPlano.value.z * q.z > u.uPlano.value.w + .002); }
   // Nombre de la estructura que toca un rayo: primero la cara de corte, después las superficies
-  senalar(rayo) {
-    if (!this.cab) return ''; const u = this.vol.u, aLps = this.raiz.matrixWorld.clone().invert(), M = this.aTex.clone().multiply(aLps), o = rayo.ray.origin.clone().applyMatrix4(M), d = rayo.ray.origin.clone().add(rayo.ray.direction).applyMatrix4(M).sub(o);
+  senalar(rayo) { return this.tocada(rayo)?.userData.nombre || ''; }
+  tocada(rayo) {
+    if (!this.cab) return null; const u = this.vol.u, aLps = this.raiz.matrixWorld.clone().invert(), M = this.aTex.clone().multiply(aLps), o = rayo.ray.origin.clone().applyMatrix4(M), d = rayo.ray.origin.clone().add(rayo.ray.direction).applyMatrix4(M).sub(o);
     let a = 0, b = Infinity, corte = false; const P = u.uPlano.value, L = u.uLo.value, H = u.uHi.value;
     for (let e = 0; e < 3; e++) { const x = o.getComponent(e), v = d.getComponent(e) || 1e-9, t1 = (L.getComponent(e) - x) / v, t2 = (H.getComponent(e) - x) / v, i = Math.min(t1, t2); if (i > a) { a = i; corte = v > 0 ? L.getComponent(e) > .002 : H.getComponent(e) < .998; } b = Math.min(b, Math.max(t1, t2)); }
     if (u.uPlanoOn.value) { const n = P.x * d.x + P.y * d.y + P.z * d.z, t = (P.w - P.x * o.x - P.y * o.y - P.z * o.z) / (n || 1e-9); if (n < 0) { if (t > a) { a = t; corte = true; } } else b = Math.min(b, t); }
-    if (a > b) return '';
+    if (a > b) return null;
     if (corte && u.uCorte.value) {
       const { dims: D, matriz, datos } = this.cab.etiquetas, q = rayo.ray.at(a + 1e-4, new THREE.Vector3()).applyMatrix4(aLps).applyMatrix4(new THREE.Matrix4().set(...matriz, 0, 0, 0, 1).invert()).round();
       const id = q.x >= 0 && q.y >= 0 && q.z >= 0 && q.x < D[0] && q.y < D[1] && q.z < D[2] ? new Uint8Array(this.cab.datos, this.cab.base + datos[0], datos[1])[q.x + D[0] * (q.y + D[1] * q.z)] : 0;
-      if (id && u.uPal.value[id].w) return this.raiz.children.find(m => m.name && m.name === this.cab.estructuras.find(e => e.id === id)?.clave)?.userData.nombre || '';
+      if (id && u.uPal.value[id].w) return this.raiz.children.find(m => m.name && m.name === this.cab.estructuras.find(e => e.id === id)?.clave) || null;
     }
-    const m = this.grupos.filter(g => g.ver).flatMap(g => g.mallas).filter(m => m.userData.nombre);
-    return rayo.intersectObjects(m, false).find(h => this.dentro(h.point.clone().applyMatrix4(M)))?.object.userData.nombre || '';
+    const m = this.grupos.filter(g => g.ver).flatMap(g => g.mallas).filter(m => m.userData.nombre && m.visible);
+    return rayo.intersectObjects(m, false).find(h => this.dentro(h.point.clone().applyMatrix4(M)))?.object || null;
   }
-  aplicar() { const P = this.vol.u.uPal.value; for (const g of this.grupos) { for (const m of g.mallas) m.visible = g.ver; for (const i of g.ids) P[i].w = g.ver ? 1 : 0; } }
+  aplicar() { const P = this.vol.u.uPal.value; for (const g of this.grupos) { for (const m of g.mallas) m.visible = g.ver && !m.userData.abierta; for (const i of g.ids) P[i].w = g.ver ? 1 : 0; } }
   // Dónde cruza cada estructura las caras de corte a la vista: centro de su mayor sección
   secciones() {
     const { dims: [X, Y, Z], matriz, datos } = this.cab.etiquetas, E = new Uint8Array(this.cab.datos, this.cab.base + datos[0], datos[1]), u = this.vol.u, aLps = new THREE.Matrix4().set(...matriz, 0, 0, 0, 1), M = this.aTex.clone().multiply(aLps), R = {};

@@ -26,6 +26,8 @@ Para probarlo en la computadora: `python3 -m http.server` en esta carpeta.
 ## Segmentar un estudio propio
 En la computadora, con Google Chrome: se abre la carpeta DICOM y se toca **Segmentar y buscar el drenaje frontal**. El cálculo corre en el navegador, sobre la placa de video; el estudio no se sube. La primera vez descarga unos 180 MB de modelos y programa. El resultado se guarda con **Guardar para el Oculus** y en el casco se abre junto con el estudio.
 
+**Cirugía virtual** (`cirugia.js`, `cirugia-calculo.js`): al abrir una celda del receso se la vacía junto con la pared que comparte con la vía, se busca otra vez el recorrido del drenaje y se mide el punto más estrecho antes y después. No abre la órbita, la base del cráneo ni el piso del frontal (no simula Draf IIb ni III). Es una simulación geométrica sin validar.
+
 También se puede hacer sin navegador, con Python 3.10 o más nuevo:
 
     pip install -r segmentacion/requirements.txt

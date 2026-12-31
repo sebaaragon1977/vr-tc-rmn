@@ -190,7 +190,7 @@ def analizar(v, esp, S, grueso=1.):
         if q: R = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
         if (R & ~F).sum() * esp ** 3 > max(300, .5 * F.sum() * esp ** 3): F = F | R
         Fr[l] = F if F.any() else None
-    ylim = int(ye + .4 * (yf - ye)); ruta = {}; receso = {}; usados = set(esf)
+    ylim = int(ye + .4 * (yf - ye)); ruta = {}; receso = {}; veda = {}; usados = set(esf)
     for l in (-1, 1):
         k = LADO[l]; M = (sen == 5) & ((X - mid) * l > 0); lab, q = nd.label(M)
         if q: M = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
@@ -214,7 +214,7 @@ def analizar(v, esp, S, grueso=1.):
         dudoso = costo > 5e3 or peor > -450 or aire > 0 or ocupado
         info['drenaje_' + k] = dict(largo_mm=round(largo, 1), diametro_min_mm=round(float(2 * rad[est]), 1), ocupacion_max=round(peor), dudoso=bool(dudoso))
         if dudoso: avisos.append(f'Drenaje frontal {TEXTO[l]}: no hay aire continuo en todo el recorrido; el trayecto es dudoso.')
-        ruta[l] = p; lineas['drenaje_' + k] = suavizar(p); info['drenaje_' + k]['estrecho'] = p[est].tolist()
+        veda[l] = C >= 1e4; ruta[l] = p; lineas['drenaje_' + k] = suavizar(p); info['drenaje_' + k]['estrecho'] = p[est].tolist()
         # parte del frontal por debajo de su piso = receso
         zp = p[j][2]; bajo = F & (sen != 6) & (Z < zp)
         cerca = np.ones(F.shape, bool); cerca[tuple(p[j:].T)] = 0; cerca = nd.distance_transform_edt(cerca) * esp
@@ -240,6 +240,12 @@ def analizar(v, esp, S, grueso=1.):
         if 'i' in r: j = r.pop('i'); t = q[min(j + 2, len(q) - 1)] - q[max(j - 2, 0)]; r['punto'], r['eje'] = q[j], t / max(np.linalg.norm(t), 1e-6)
         for x in r['sin_aire']: x['punto'] = q[x.pop('i')]
         info['via'][k] = r
+    # ---------- Bloque para la cirugía virtual del visor: densidad alrededor del receso; 255 = no se puede abrir ni atravesar ----------
+    info['cirugia'] = {}; cuidar = nd.binary_dilation(orbita | (medidas.al_volumen(craneo, craneo['w'] == 1, v.shape) if craneo else False), iterations=int(round(mm))) & (fino > -450)
+    for l in receso:
+        k = LADO[l]; p = ruta[l]; j = receso[l][2]; q = [p[j:]] + [np.argwhere(M)[::7] for c, M in nuevas.items() if c.endswith(k) and c.startswith(('celda', 'etmoides_ant')) and M.any()]; q = np.concatenate(q + [p]); m = int(4 * mm)
+        a, b = np.maximum(q.min(0) - m, 0), np.minimum(q.max(0) + m + 1, v.shape); s = tuple(slice(*t) for t in zip(a, b)); B = np.clip((fino[s] + 1000) / 6, 0, 254).round().astype(np.uint8); B[veda[l][s] | cuidar[s]] = 255
+        info['cirugia'][k] = dict(bloque=B, desde=a, inicio=p[0] - a, salida=p[j] - a, fin=p[-1] - a)
 
     # ---------- Vasos ----------
     g = nd.gaussian_filter(v, .7); lejos = nd.distance_transform_edt(g > -250) * esp
@@ -306,7 +312,7 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
             if clave in RADIO and T is not None:                                   # línea estimada: tubo
                 M = np.ones(forma, bool); M[tuple(np.clip(np.round(T), 0, np.array(forma) - 1).astype(int).T)] = 0; M = nd.distance_transform_edt(M) * esp < RADIO[clave]
             if M is None or not np.any(M): continue
-            if len(estr) >= 63: break                                          # tope de la paleta del visor
+            if len(estr) >= 62: break                                          # tope de la paleta del visor
             i = len(estr) + 1; G[M & (G == 0)] = i; o = nd.find_objects(M.astype(int))[0]; o = tuple(slice(max(0, s.start - 3), s.stop + 3) for s in o)
             f = nd.gaussian_filter(np.pad(M[o].astype(np.float32), 1), .8); volu = M.sum() * esp ** 3
             V, C, _, _ = marching_cubes(f, .45, step_size=2 if volu > 4000 else 1); V = lps(V - 1 + [s.start for s in o]); lo, hi = V.min(0), V.max(0)
@@ -332,7 +338,11 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
         return [a_lps_todo(x) for x in o] if isinstance(o, list) else pto(o) if isinstance(o, np.ndarray) else o
     for x in ('normal', 'lateral'):
         if x in med: n = a_lps[:3, :3] @ np.array(med[x]); med[x] = (n / np.linalg.norm(n)).round(4).tolist()
-    cab = dict(version=1, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=info.get('celdas_receso', []), lamela_basal=info.get('lamela_basal', {}), avisos=avisos,
+    cir = {}
+    for k, c in info.get('cirugia', {}).items():
+        M2 = a_lps.copy(); M2[:3, 3] = lps(np.array([c['desde']], float))[0]
+        cir[k] = dict(dims=list(c['bloque'].shape), matriz=M2[:3].ravel().tolist(), desde=[int(x - s.start) for x, s in zip(c['desde'], o)], datos=meter(np.asfortranarray(c['bloque']).ravel('F')), **{x: [int(y) for y in c[x]] for x in ('inicio', 'salida', 'fin')})
+    cab = dict(version=1, esp=float(esp), cirugia=cir, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=info.get('celdas_receso', []), lamela_basal=info.get('lamela_basal', {}), avisos=avisos,
                etiquetas=dict(dims=list(g.shape), matriz=M[:3].ravel().tolist(), datos=meter(np.asfortranarray(g).ravel('F'))))
     j = json.dumps(cab, ensure_ascii=False).encode(); j += b' ' * (-(8 + len(j)) % 4)
     return gzip.compress(b'VSEG' + struct.pack('<I', len(j)) + j + bytes(blob), 6, mtime=0), cab

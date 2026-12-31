@@ -28,21 +28,26 @@ export function iniciarXR(A, { estado, boton, botonAR, nota }) {
     [() => 'Invertir lado', () => false, 'invertir'], [() => 'Tamaño real', () => Math.abs(grupo.scale.x - 1) < .005, 'real'],
     [() => 'Alejar', () => false, 'zoom', () => grupo.scale.x > .401, -1], [() => 'Acercar', () => false, 'zoom', () => grupo.scale.x < 7.99, 1],
     [() => 'Otro estudio', () => false, 'siguiente'], [() => 'Volver a empezar', () => false, 'reset'],
-    [() => 'Estructuras', () => false, 'pagina', conSeg, 1], [() => `Hueso al ${Math.round(A.ver.opaco * 100)} %`, () => A.ver.opaco < 1, 'opaco'],
+    [() => 'Estructuras', () => false, 'pagina', conSeg, 1], [() => 'Cirugía virtual', () => false, 'pagina', () => A.cirugia.hay(), 99], [() => `Hueso al ${Math.round(A.ver.opaco * 100)} %`, () => A.ver.opaco < 1, 'opaco'],
     [() => puedeAR ? `Realidad aumentada: ${ar ? 'prendida' : 'apagada'}` : 'Realidad aumentada: no disponible', () => ar, 'ar', () => puedeAR]
   ]);
   // segunda página: una tecla por estructura
-  let pagina = 0, BOT = PRINCIPAL, deCab = null, SEGUNDA = [];
+  let pagina = 0, BOT = PRINCIPAL, deCab = null, SEGUNDA = [], CIRUGIA = [];
   A.acc.pagina = n => { pagina = n; };
   function elegirPagina() {
     if (deCab !== A.seg.cab) { deCab = A.seg.cab; pagina = 0; const N = 15, G = A.seg.grupos, hojas = Math.max(1, Math.ceil(G.length / N)); SEGUNDA = Array.from({ length: hojas }, (_, h) => armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Solo drenaje frontal', () => false, 'soloDrenaje'], [() => 'Senos sólidos', () => A.seg.solido, 'solido'], [() => 'Nombres', () => A.seg.nombres, 'nombres'], ...(hojas > 1 ? [[() => 'Más estructuras', () => false, 'pagina', undefined, (h + 1) % hojas + 1]] : []),
       ...G.slice(h * N, h * N + N).map((g, j) => [g, h * N + j]).map(([g, i]) => [() => g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : ''), () => g.ver, 'grupo', undefined, i, g.color])])); }
+    if (pagina === 99 && A.cirugia.hay()) {
+      if (CIRUGIA.de !== A.cirugia.lados) { CIRUGIA = armar([[() => 'Volver al menú', () => false, 'pagina', undefined, 0], [() => 'Cerrar todo', () => false, 'cirugiaCerrar'], ...['der', 'izq'].flatMap(k => (A.cirugia.lados[k]?.celdas || []).slice(0, 9).map(e => [() => `${e.nombre.replace(/, lado .*$/, '')} ${k}.`, () => A.cirugia.lados[k]?.abiertas.has(e.clave), 'cirugia', undefined, e.clave, '#' + e.color]))]); CIRUGIA.de = A.cirugia.lados; }
+      BOT = CIRUGIA; return;
+    }
     BOT = pagina ? SEGUNDA[pagina - 1] || PRINCIPAL : PRINCIPAL;
   }
   let encima = -1, ultimo = '';
   function dibujar() {
     elegirPagina();
-    const cab = A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = `${ct() ? `Hueso ${A.ver.huesoHU} UH · ${A.calculando ? 'Calculando' : A.ver.relleno ? `Huecos ${String(A.ver.relleno).replace('.', ',')} mm` : 'Huecos sin cerrar'} · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
+    const enCir = pagina === 99 && A.cirugia.hay(), res = k => A.cirugia.lados[k] ? `${k === 'der' ? 'Der' : 'Izq'}. ${A.cirugia.texto(k).replace('Punto más estrecho: ', '').replace(' Elegí qué abrir.', '')}` : '';
+    const cab = enCir ? 'Cirugía virtual: punto más estrecho' : A.cargando ? document.getElementById('estado').textContent : A.estudio?.nombre || '', sub = enCir ? [res('der'), res('izq')].filter(Boolean).join('   ') : `${ct() ? `Hueso ${A.ver.huesoHU} UH · ${A.calculando ? 'Calculando' : A.ver.relleno ? `Huecos ${String(A.ver.relleno).replace('.', ',')} mm` : 'Huecos sin cerrar'} · ` : ''}Escala ${Math.round(grupo.scale.x * 100)} %`;
     const k = pagina + cab + sub + encima + BOT.map(b => b.t() + b.on() + b.hab()).join(); if (k === ultimo) return; ultimo = k;
     g.fillStyle = '#1d3238'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.fillStyle = '#eef5f4'; g.font = '700 32px system-ui'; g.fillText(cab, 28, 56, W - 56); g.fillStyle = '#a9c0c3'; g.font = '26px system-ui'; g.fillText(sub, 28, 98, W - 56);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px system-ui';
