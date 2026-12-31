@@ -40,12 +40,18 @@ void main() {
   color = vec4(mix(vec3(.02, .05, .12), uColor, smoothstep(.5, .72, abs(vLejos))), a);
 }`;
 const AIRE = { has: c => /^(maxilar|etmoides|esfenoides|frontal|drenaje|celda)/.test(c) };   // se ven translúcidas
-export const CAMINO = 'Recorrido del drenaje';
+export const CAMINO = 'Recorrido del drenaje', ESTRECHO = 'Punto más estrecho';
+const CON_CARTEL = /^(celda|basal|etmoides_(ant|post)|esfenoides|frontal|optico|carotida|etmant|etmpost|maxilar)/;
+function cartel(texto, color) {                                           // cartel con el nombre, siempre de frente; el tamaño está en mm
+  const l = document.createElement('canvas'), g = l.getContext('2d'), F = '600 44px system-ui, sans-serif'; g.font = F; l.width = Math.ceil(g.measureText(texto).width) + 76; l.height = 68;
+  g.font = F; g.fillStyle = 'rgba(16,30,34,.86)'; g.beginPath(); g.roundRect(0, 0, l.width, 68, 16); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(30, 34, 12, 0, 7); g.fill(); g.fillStyle = '#eef5f4'; g.textBaseline = 'middle'; g.fillText(texto, 56, 36);
+  const t = new THREE.CanvasTexture(l); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, toneMapped: false })); s.scale.set(1.9 * l.width / 68, 1.9, 1); s.renderOrder = 20; return s;
+}
 
 export class Segmentos {
-  constructor(vol, grupo) { this.vol = vol; this.raiz = new THREE.Group(); this.raiz.matrixAutoUpdate = false; grupo.add(this.raiz); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.solido = true; this.puntoG = new THREE.SphereGeometry(1.15, 14, 10); }
+  constructor(vol, grupo) { this.vol = vol; this.raiz = new THREE.Group(); this.raiz.matrixAutoUpdate = false; grupo.add(this.raiz); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.solido = true; this.carteles = []; this.nombres = true; this.puntoG = new THREE.SphereGeometry(1.15, 14, 10); }
   quitar() {
-    this.raiz.traverse(o => { if (o.isMesh) { if (o.geometry !== this.puntoG) o.geometry.dispose(); o.material.dispose(); } }); this.raiz.clear(); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.cab = null;
+    for (const c of this.carteles) { c.s.material.map.dispose(); c.s.material.dispose(); } this.carteles = []; this.raiz.traverse(o => { if (o.isMesh) { if (o.geometry !== this.puntoG) o.geometry.dispose(); o.material.dispose(); } }); this.raiz.clear(); this.grupos = []; this.gotas = []; this.aire = []; this.caras = []; this.velos = []; this.cab = null;
     const u = this.vol.u; u.uEtiOn.value = false; u.uEti.value?.dispose(); u.uEti.value = null;
   }
   material(color, alfa, orden) {
@@ -66,9 +72,9 @@ export class Segmentos {
     }
   }
   verCaras() {
-    const u = this.vol.u, L = u.uLo.value, H = u.uHi.value, ver = this.grupos.find(g => g.nombre === CAMINO)?.ver && u.uCorte.value; let hay = false;
+    const u = this.vol.u, L = u.uLo.value, H = u.uHi.value, ver = this.grupos.find(g => g.nombre === CAMINO)?.ver && u.uCorte.value; let hay = false; this.caraOn ||= [];
     this.caras.forEach(({ uCara, mallas }, i) => {
-      const e = (i - 1) >> 1, alto = !!(i & 1), v = i && (alto ? H : L).getComponent(e), on = i ? (alto ? v < .998 : v > .002) : u.uPlanoOn.value; hay ||= on;
+      const e = (i - 1) >> 1, alto = !!(i & 1), v = i && (alto ? H : L).getComponent(e), on = i ? (alto ? v < .998 : v > .002) : u.uPlanoOn.value; hay ||= on; this.caraOn[i] = on;
       if (i) uCara.value.set(0, 0, 0, alto ? -v : v).setComponent(e, alto ? 1 : -1); else uCara.value.copy(u.uPlano.value).setW(-u.uPlano.value.w);
       for (const m of mallas) m.visible = on && ver;
     });
@@ -85,7 +91,7 @@ export class Segmentos {
     for (const e of s.estructuras) {
       const q = new Uint16Array(s.datos, s.base + e.v[0], e.v[1]), P = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const a = i % 3; P[i] = e.lo[a] + q[i] / 65535 * (e.hi[a] - e.lo[a]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(s.datos, s.base + e.c[0], e.c[1]), 1)); g.computeVertexNormals();
-      const aire = AIRE.has(e.clave.replace(/(_vel)?_(izq|der)$/, '')), color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : 1)); m.renderOrder = aire ? 8 : 1; m.name = e.clave; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
+      const aire = AIRE.has(e.clave.replace(/(_vel)?_(izq|der)$/, '')), color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : 1)); m.renderOrder = aire ? 8 : 1; m.name = e.clave; m.userData.nombre = `${e.nombre}, ${String(e.volumen_ml).replace('.', ',')} ml`; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
       const k = G(e.grupo, '#' + e.color, e.confianza); k.mallas.push(m); k.ids.push(e.id); if (e.confianza === 'estimada') k.estimada = true;
       u.uPal.value[e.id].set((color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255, 1);
     }
@@ -95,6 +101,13 @@ export class Segmentos {
       const malla = (g, color) => { const m = new THREE.Mesh(g, this.material(color, 1)); m.renderOrder = 1; m.userData.color = color; this.raiz.add(m); k.mallas.push(m); this.velo(m); camino.push(m); return m; };
       malla(new THREE.TubeGeometry(c, 90, .55, 8), color);
       for (let i = 0; i < 6; i++) { const p = malla(this.puntoG, 0x2f7dff); Object.assign(p.userData, { c, f: i / 6, largo: c.getLength() }); this.gotas.push(p); }
+    }
+    for (const d of Object.values(s.drenaje)) if (d.via?.punto) {              // anillo en el punto más estrecho
+      const m = new THREE.Mesh(new THREE.TorusGeometry(Math.max(1.1, d.via.mm / 2 + .5), .32, 10, 36), this.material(0xf2b13c, 1)); m.position.set(...d.via.punto); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.via.eje));
+      m.userData = { color: 0xf2b13c, nombre: `${ESTRECHO} del drenaje: ${String(d.via.mm).replace('.', ',')} mm` }; m.updateMatrix(); this.raiz.add(m); G(ESTRECHO, '#f2b13c').mallas.push(m); this.velo(m);
+    }
+    for (const g of this.grupos) for (const m of g.mallas) if (CON_CARTEL.test(m.name)) {
+      m.geometry.computeBoundingBox(); const c = cartel(g.nombre, g.color); m.geometry.boundingBox.getCenter(c.position); this.raiz.add(c); this.carteles.push({ s: c, m, centro: c.position.clone(), grupo: g.nombre, id: s.estructuras.find(e => e.clave === m.name).id });
     }
     this.armarCaras(camino); this.ponerSolido(this.solido);
     const { dims: [x, y, z], matriz, datos } = s.etiquetas, t = new THREE.Data3DTexture(new Uint8Array(s.datos, s.base + datos[0], datos[1]), x, y, z);
@@ -108,6 +121,44 @@ export class Segmentos {
     const { dims: d, matriz: m } = s.etiquetas, c = d.map(n => (n - 1) / 2), p = new THREE.Vector3(...[0, 1, 2].map(r => m[r * 4] * c[0] + m[r * 4 + 1] * c[1] + m[r * 4 + 2] * c[2] + m[r * 4 + 3])).applyMatrix4(this.vol.aEscena).applyMatrix4(this.vol.inv);
     return [p.x, p.y, p.z].every(v => v > .1 && v < .9);
   }
+  dentro(q) { const u = this.vol.u, L = u.uLo.value, H = u.uHi.value; return q.x >= L.x - .002 && q.y >= L.y - .002 && q.z >= L.z - .002 && q.x <= H.x + .002 && q.y <= H.y + .002 && q.z <= H.z + .002 && !(u.uPlanoOn.value && u.uPlano.value.x * q.x + u.uPlano.value.y * q.y + u.uPlano.value.z * q.z > u.uPlano.value.w + .002); }
+  // Nombre de la estructura que toca un rayo: primero la cara de corte, después las superficies
+  senalar(rayo) {
+    if (!this.cab) return ''; const u = this.vol.u, aLps = this.raiz.matrixWorld.clone().invert(), M = this.aTex.clone().multiply(aLps), o = rayo.ray.origin.clone().applyMatrix4(M), d = rayo.ray.origin.clone().add(rayo.ray.direction).applyMatrix4(M).sub(o);
+    let a = 0, b = Infinity, corte = false; const P = u.uPlano.value, L = u.uLo.value, H = u.uHi.value;
+    for (let e = 0; e < 3; e++) { const x = o.getComponent(e), v = d.getComponent(e) || 1e-9, t1 = (L.getComponent(e) - x) / v, t2 = (H.getComponent(e) - x) / v, i = Math.min(t1, t2); if (i > a) { a = i; corte = v > 0 ? L.getComponent(e) > .002 : H.getComponent(e) < .998; } b = Math.min(b, Math.max(t1, t2)); }
+    if (u.uPlanoOn.value) { const n = P.x * d.x + P.y * d.y + P.z * d.z, t = (P.w - P.x * o.x - P.y * o.y - P.z * o.z) / (n || 1e-9); if (n < 0) { if (t > a) { a = t; corte = true; } } else b = Math.min(b, t); }
+    if (a > b) return '';
+    if (corte && u.uCorte.value) {
+      const { dims: D, matriz, datos } = this.cab.etiquetas, q = rayo.ray.at(a + 1e-4, new THREE.Vector3()).applyMatrix4(aLps).applyMatrix4(new THREE.Matrix4().set(...matriz, 0, 0, 0, 1).invert()).round();
+      const id = q.x >= 0 && q.y >= 0 && q.z >= 0 && q.x < D[0] && q.y < D[1] && q.z < D[2] ? new Uint8Array(this.cab.datos, this.cab.base + datos[0], datos[1])[q.x + D[0] * (q.y + D[1] * q.z)] : 0;
+      if (id && u.uPal.value[id].w) return this.raiz.children.find(m => m.name && m.name === this.cab.estructuras.find(e => e.id === id)?.clave)?.userData.nombre || '';
+    }
+    const m = this.grupos.filter(g => g.ver).flatMap(g => g.mallas).filter(m => m.userData.nombre);
+    return rayo.intersectObjects(m, false).find(h => this.dentro(h.point.clone().applyMatrix4(M)))?.object.userData.nombre || '';
+  }
   aplicar() { const P = this.vol.u.uPal.value; for (const g of this.grupos) { for (const m of g.mallas) m.visible = g.ver; for (const i of g.ids) P[i].w = g.ver ? 1 : 0; } }
-  cuadro(t) { for (const p of this.gotas) if (p.visible) p.userData.c.getPointAt((p.userData.f + t / 1000 * 9 / p.userData.largo) % 1, p.position); this.verCaras(); }   // 9 mm por segundo, del frontal al meato
+  // Dónde cruza cada estructura las caras de corte a la vista: centro de su mayor sección
+  secciones() {
+    const { dims: [X, Y, Z], matriz, datos } = this.cab.etiquetas, E = new Uint8Array(this.cab.datos, this.cab.base + datos[0], datos[1]), u = this.vol.u, aLps = new THREE.Matrix4().set(...matriz, 0, 0, 0, 1), M = this.aTex.clone().multiply(aLps), R = {};
+    this.caras.forEach(({ uCara, mallas }, k) => {
+      if (!mallas.length || !this.caraOn[k]) return; const c = uCara.value.clone().applyMatrix4(M.clone().transpose()), n = Math.hypot(c.x, c.y, c.z), S = {};   // el plano, en índices de la grilla de etiquetas
+      for (let z = 0; z < Z; z += 2) for (let y = 0; y < Y; y += 2) { const r = (c.y * y + c.z * z + c.w) / n, a = c.x / n; for (let x = 0; x < X; x += 2) { if (Math.abs(r + a * x) > 1) continue; const id = E[x + X * (y + Y * z)]; if (id) { const q = S[id] ||= [0, 0, 0, 0]; q[0] += x; q[1] += y; q[2] += z; q[3]++; } } }
+      for (const id in S) { const [x, y, z, m] = S[id]; if (m > 3 && m > (R[id]?.m || 0)) R[id] = { m, p: new THREE.Vector3(x / m, y / m, z / m).applyMatrix4(aLps) }; }
+    });
+    return R;
+  }
+  // Carteles sin pisarse: gana el más cercano; de lejos no se muestran
+  verCarteles(t, camara) {
+    if (!this.carteles.length || !camara || t - (this.ultimo || 0) < 180) return; this.ultimo = t; const u = this.vol.u, hayCorte = this.caraOn?.some(Boolean) && u.uCorte.value;
+    const clave = hayCorte ? JSON.stringify([u.uLo.value, u.uHi.value, u.uPlanoOn.value, u.uPlano.value]) : ''; if (clave !== this.claveCorte) { this.claveCorte = clave; this.seccion = hayCorte ? this.secciones() : null; }
+    const ojo = new THREE.Vector3().setFromMatrixPosition(camara.matrixWorld), esc = this.raiz.matrixWorld.getMaxScaleOnAxis(), puestos = [], usados = new Set(), p = new THREE.Vector3();
+    const orden = this.carteles.map(c => { const q = this.seccion ? this.seccion[c.id]?.p : c.centro; c.s.visible = false; if (!this.nombres || !c.m.visible || !q || !this.seccion && !this.dentro(p.copy(q).applyMatrix4(this.aTex))) return null; c.s.position.copy(q); return { c, d: p.copy(q).applyMatrix4(this.raiz.matrixWorld).distanceTo(ojo) }; }).filter(Boolean).sort((a, b) => this.seccion ? this.seccion[b.c.id].m - this.seccion[a.c.id].m : a.d - b.d);
+    for (const { c, d } of orden) {
+      const alto = c.s.scale.y * esc / d; if (alto < .008 || !this.seccion && usados.has(c.grupo)) continue;   // menos de medio grado no se lee
+      p.copy(c.s.position).applyMatrix4(this.raiz.matrixWorld).applyMatrix4(camara.matrixWorldInverse); if (p.z > 0) continue; const x = -p.x / p.z, y = -p.y / p.z, w = alto * c.s.scale.x / c.s.scale.y / 2;
+      if (puestos.some(q => Math.abs(q.x - x) < q.w + w && Math.abs(q.y - y) < (q.h + alto) / 2)) continue; puestos.push({ x, y, w, h: alto }); usados.add(c.grupo); c.s.visible = true;
+    }
+  }
+  cuadro(t, camara) { for (const p of this.gotas) if (p.visible) p.userData.c.getPointAt((p.userData.f + t / 1000 * 9 / p.userData.largo) % 1, p.position); this.verCaras(); this.verCarteles(t, camara); }   // 9 mm por segundo, del frontal al meato
 }

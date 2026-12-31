@@ -182,7 +182,7 @@ def medir(v, esp, S, E, b, pared, orbita, mid, grueso):
         K = keros(b, esp); K = {l: r for l, r in K.items() if r['sirve']}; A = arterias(b, K, esp); f = lambda q: b['a_orig'](q)
         for l in (-1, 1):
             if l not in K: med['avisos'].append(f"No pude medir Keros del lado {TEXTO[l]}: el hueso del techo no se distingue bien (senos muy ocupados con cortes gruesos, o zona no incluida). Medilo a mano en el coronal.")
-        med['normal'] = b['R'][:, 1].tolist()                                  # hacia adelante, en ejes de v
+        med['lateral'] = b['R'][:, 0].tolist(); med['normal'] = b['R'][:, 1].tolist()                                  # hacia adelante, en ejes de v
     for l, r in K.items():
         k = LADO[l]; y = r['y']; p = r['prof']
         med['keros'][k] = dict(mm=round(p, 1), tipo=TIPO[r['tipo']], riesgo=RIESGO[r['tipo']], limite=bool(min(abs(p - 3.5), abs(p - 7.5)) <= max(.6, esp)), piso=f([r['piso'][0], y, r['piso'][1]]), techo=f([r['techo'][0], y, r['techo'][1]]))

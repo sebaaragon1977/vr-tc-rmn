@@ -92,8 +92,9 @@ A.acc = {
   opaco() { A.ver.opaco = A.ver.opaco > .9 ? .3 : A.ver.opaco > .2 ? .1 : 1; A.pintar(); },
   grupo(i) { const g = seg.grupos[i]; if (g) { g.ver = !g.ver; seg.aplicar(); A.pintar(); } },
   todas() { const v = seg.grupos.some(g => !g.ver); seg.grupos.forEach(g => { g.ver = v; }); seg.aplicar(); A.pintar(); },
-  soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|agger|bulla|supraorbitaria|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
+  soloDrenaje() { seg.grupos.forEach(g => { g.ver = /drenaje|frontal|estrecho|lamela basal|agger|bulla|supraorbitaria|celdas (ant|post|med|lat)/i.test(g.nombre); }); seg.aplicar(); A.pintar(); },
   solido() { seg.ponerSolido(!seg.solido); A.pintar(); },
+  nombres() { seg.nombres = !seg.nombres; A.pintar(); },
   marca() { A.ver.marca = !A.ver.marca; A.pintar(); },
   plano() { plano.visible = !plano.visible; A.seguirMano = false; A.pintar(); },
   mano() { A.seguirMano = !A.seguirMano; if (A.seguirMano) { plano.visible = true; A.signoMano = 0; } A.pintar(); },
@@ -105,11 +106,11 @@ A.acc = {
 };
 const planoInicial = () => { $('pos').value = 0; $('giro').value = 90; $('inc').value = 0; moverPlano(); };
 // Plano coronal por un punto del paciente (LPS, mm), con la cámara de frente y solo las estructuras de la base a la vista
-function irAlCorte(punto, normal) {
+function irAlCorte(punto, normal, ver = /^etmoidal|lamela lateral|dehiscencia/i) {
   const p = V3(...punto).applyMatrix4(vol.aEscena), n = V3(...normal).transformDirection(vol.aEscena), g = THREE.MathUtils.radToDeg(Math.atan2(n.x, n.z)), i = THREE.MathUtils.radToDeg(Math.asin(n.y)), d = n.dot(p);
   $('pos').value = Math.round(d * 1000); $('giro').value = Math.round(g); $('inc').value = Math.round(i); moverPlano();
   plano.quaternion.setFromUnitVectors(V3(0, 0, 1), n); plano.position.copy(n).multiplyScalar(d); plano.visible = true; A.seguirMano = false; A.ver.corte = true;
-  seg.grupos.forEach(g => { g.ver = /^etmoidal|lamela lateral|dehiscencia/i.test(g.nombre); }); seg.aplicar();
+  seg.grupos.forEach(g => { g.ver = ver.test(g.nombre); }); seg.aplicar();
   if (!renderer.xr.isPresenting) { zoomA = 0; grupo.updateMatrixWorld(); orb.target.copy(p).applyMatrix4(grupo.matrixWorld); camera.position.copy(n).transformDirection(grupo.matrixWorld).multiplyScalar(.13 * grupo.scale.x * Math.max(1, 1 / camera.aspect)).add(orb.target); orb.update(); }
   A.pintar();
 }
@@ -135,7 +136,7 @@ $('bAireLibre').onclick = A.acc.aireLibre; $('bMarca').onclick = A.acc.marca; $(
 $('hueso').oninput = e => { A.ver.huesoHU = +e.target.value; A.pintar(); };
 $('centro').oninput = e => { A.ver.centro = +e.target.value; A.pintar(); }; $('ancho').oninput = e => { A.ver.ancho = +e.target.value; A.pintar(); };
 for (const i of ['pos', 'giro', 'inc']) $(i).oninput = () => { plano.visible = true; moverPlano(); A.pintar(); };
-$('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje; $('bSolido').onclick = A.acc.solido;
+$('opaco').oninput = e => { A.ver.opaco = e.target.value / 100; A.pintar(); }; $('bTodas').onclick = A.acc.todas; $('bSoloDrenaje').onclick = A.acc.soloDrenaje; $('bSolido').onclick = A.acc.solido; $('bNombres').onclick = A.acc.nombres;
 function armarGrupos() {
   $('grupos').replaceChildren(...seg.grupos.map((g, i) => {
     const b = document.createElement('button'), c = document.createElement('i'); c.style.background = g.color; b.append(c, g.nombre + (g.estimada ? ' *' : g.dudoso ? ' (dudoso)' : '')); b.onclick = () => A.acc.grupo(i); b.dataset.i = i; return b;
@@ -150,7 +151,7 @@ function armarGrupos() {
     if (n.lamela_basal) t.push('Los nombres (clasificación IFAC) salen de la posición de cada celda: confirmalos en los cortes.');
     t.push(...n.avisos);
   }
-  armarMedidas($('medidas'), n?.medidas, irAlCorte);
+  armarMedidas($('medidas'), n?.medidas, irAlCorte, n?.drenaje);
   $('resumenSeg').replaceChildren(...t.map(x => { const li = document.createElement('li'); li.textContent = x; return li; }));
 }
 async function cargarSeg(blob, propia) {
@@ -178,7 +179,7 @@ A.cambios.add(() => {
   press($('bHueso'), v.hueso && ct); press($('bPiel'), v.piel > 0); $('bPiel').textContent = PIEL[v.piel]; press($('bAire'), v.aire && ct); press($('bCorte'), v.corte); press($('bPlano'), plano.visible);
   $('bHueso').disabled = $('bAire').disabled = !ct; $('lHueso').hidden = !ct; $('lHueso').style.display = ct ? '' : 'none';
   $('sRelleno').hidden = !ct; $('sRelleno').style.display = ct ? '' : 'none'; $('relleno').value = v.relleno; $('oRelleno').textContent = (v.relleno ? String(v.relleno).replace('.', ',') + ' mm' : 'Apagado') + (A.calculando ? ' · calculando' : ''); press($('bAireLibre'), v.aireLibre); press($('bMarca'), v.marca);
-  boton.pintar(); press($('bSolido'), seg.solido); $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
+  boton.pintar(); press($('bSolido'), seg.solido); press($('bNombres'), seg.nombres); $('sSeg').classList.toggle('sin', !seg.grupos.length); $('opaco').value = Math.round(v.opaco * 100); $('oOpaco').textContent = Math.round(v.opaco * 100) + ' %'; for (const b of $('grupos').children) press(b, seg.grupos[b.dataset.i]?.ver); $('bTodas').textContent = seg.grupos.some(g => !g.ver) ? 'Mostrar todas' : 'Ocultar todas';
   $('hueso').value = v.huesoHU; $('oHueso').textContent = v.huesoHU + ' UH'; $('centro').value = v.centro; $('ancho').value = v.ancho; $('oCentro').textContent = v.centro + un; $('oAncho').textContent = v.ancho + un;
 });
 
@@ -223,6 +224,16 @@ for (const i of ['zip', 'carpeta', 'vrseg']) $(i).onchange = e => { const f = [.
 if (CASCO || !('webkitdirectory' in $('carpeta'))) $('lblCarpeta').hidden = MOVIL, $('lblCarpeta').style.display = MOVIL ? 'none' : '';
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = [...e.dataTransfer.files]; if (f.length) recibir(f); });
 
+// --- Nombre de lo que está bajo el mouse ---
+if (!MOVIL) {
+  const rayo = new THREE.Raycaster(), eti = $('senal'), lugar = new THREE.Vector2(); let espera = 0;
+  const mirar = e => {
+    espera = 0; const r = renderer.domElement.getBoundingClientRect(); lugar.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); rayo.setFromCamera(lugar, camera);
+    const t = e.buttons ? '' : seg.senalar(rayo); eti.textContent = t; eti.hidden = !t; if (t) { eti.style.left = Math.min(e.clientX - r.left + 14, r.width - eti.offsetWidth - 8) + 'px'; eti.style.top = Math.max(8, e.clientY - r.top - 34) + 'px'; }
+  };
+  renderer.domElement.addEventListener('pointermove', e => { clearTimeout(espera); espera = setTimeout(mirar, 60, e); }); renderer.domElement.addEventListener('pointerleave', () => { clearTimeout(espera); eti.hidden = true; });
+}
+
 // --- Cuadro a cuadro ---
 let sucio = 0, escalaPix = Math.min(devicePixelRatio, 1.5);
 function tamano() { const r = $('vista').getBoundingClientRect(); if (renderer.xr.isPresenting || !r.width) return; renderer.setPixelRatio(escalaPix); renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
@@ -234,7 +245,7 @@ renderer.setAnimationLoop((t, frame) => {
   if (renderer.xr.isPresenting) xr.cuadro(dt, frame);
   else { zoomCuadro(dt); orb.update(); lento = lento * .9 + dt * .1; if (lento > .06 && escalaPix > .6 && ++sucio > 40) { escalaPix *= .8; sucio = 0; tamano(); } }
   if (A.cargando && !renderer.xr.isPresenting) return;                       // mientras carga, todo el tiempo es para leer
-  seg.cuadro(t); renderer.render(scene, camera);
+  seg.cuadro(t, renderer.xr.isPresenting ? renderer.xr.getCamera() : camera); renderer.render(scene, camera);
 });
 try {
   A.estudios = await (await fetch('datos/estudios.json')).json();

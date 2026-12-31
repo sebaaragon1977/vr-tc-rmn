@@ -3,12 +3,20 @@ const LADO = { izq: 'izquierdo', der: 'derecho' }, LADA = { izq: 'izquierda', de
 const el = (t, texto, clase) => { const e = document.createElement(t); if (texto) e.textContent = texto; if (clase) e.className = clase; return e; };
 const SENOS = [['maxilar', 'Maxilar'], ['etmoides_ant', 'Etmoides anterior'], ['etmoides_post', 'Etmoides posterior'], ['esfenoides', 'Esfenoides'], ['frontal', 'Frontal'], ['com', 'Complejo osteomeatal']];
 
-export function armarMedidas(caja, m, ir) {
+const VIA = /drenaje|frontal|estrecho|lamela basal|agger|bulla|supraorbitaria|etmoidales anteriores|etmoides posterior/i;
+
+export function armarMedidas(caja, m, ir, drenaje) {
   caja.replaceChildren(); caja.hidden = !m; if (!m) return;
-  const linea = (titulo, texto, punto, clase) => {
+  const linea = (titulo, texto, punto, clase, via) => {
     const d = el('div', '', 'medida ' + (clase || '')), t = el('p'); t.append(el('b', titulo + ' '), texto); d.append(t);
-    if (punto && m.normal) { const b = el('button', 'Ver corte'); b.setAttribute('aria-label', 'Ver corte: ' + titulo); b.onclick = () => ir(punto, m.normal); d.append(b); } caja.append(d);
+    if (punto && m.normal) for (const [t, n] of via && m.lateral ? [['Coronal', m.normal], ['Sagital', m.lateral]] : [['Ver corte', m.normal]]) { const b = el('button', t); b.setAttribute('aria-label', `${t}: ${titulo}`); b.onclick = () => ir(punto, n, via ? VIA : undefined); d.append(b); } caja.append(d);
   };
+  const vias = ['der', 'izq'].filter(k => drenaje?.[k]?.via); if (vias.length) caja.append(el('h3', 'Drenaje frontal'));
+  for (const k of vias) {
+    const v = drenaje[k].via, c = (v.vecinas || []).map(x => `${x.nombre} ${x.lugar}`), junta = c.length > 1 ? c.slice(0, -1).join(', ') + ' y ' + c.at(-1) : c[0];
+    if (v.punto) linea(`Lado ${LADO[k]}: punto más estrecho del receso, unos ${mm(v.mm)}.`, `Está a ${mm(v.a_mm)} de la salida del frontal.${junta ? ` Ahí el drenaje tiene ${junta}.` : ''}`, v.punto, '', true);
+    for (const x of v.sin_aire) linea(`Lado ${LADO[k]}: ${mm(x.largo)} sin aire,`, `a ${mm(x.a_mm)} de la salida del frontal. Puede ser moco, mucosa o una pared ósea: miralo en el corte.`, x.punto, 'alerta', true);
+  }
   caja.append(el('h3', 'Keros y lamela lateral'));
   for (const k of ['der', 'izq']) {
     const q = m.keros[k]; if (!q) { linea(`Lado ${LADO[k]}:`, 'no se pudo medir.'); continue; }

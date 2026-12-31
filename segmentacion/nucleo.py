@@ -7,7 +7,7 @@ from skimage.graph import MCP_Geometric
 from skimage.measure import marching_cubes
 from skimage.morphology import convex_hull_image
 from skimage.segmentation import watershed
-import ifac, medidas
+import ifac, medidas, via
 
 class Aviso(Exception): pass                                                   # error que se le muestra a la persona
 
@@ -231,7 +231,15 @@ def analizar(v, esp, S, grueso=1.):
     nuevas, info['celdas_receso'], info['lamela_basal'] = ifac.nombrar(dict(esp=esp, w=w, vol=vol, velada=velada, et=et, fr=fr, Fr=Fr, sen=sen, ruta={l: ruta[l][receso[l][2]:] for l in receso}, paso={l: receso[l][1] for l in receso}, orbita=orbita, craneo=craneo, pared=pared, nas=nas, L=L9, mid=mid, ye=ye, yf=yf, cab=cab), avisos)
     for k in nuevas:                                                           # las celdas que entran al frontal dejan de contarse como seno frontal
         if k.startswith('celda') and 'frontal_' + k[-3:] in E: E['frontal_' + k[-3:]] = E['frontal_' + k[-3:]] & ~nuevas[k]
-    E.update(nuevas)
+    E.update(nuevas); fino = nd.gaussian_filter(v, .4); info['via'] = {}
+    for l in receso:                                                           # calibre del trayecto y celdas que lo rodean
+        k = LADO[l]; q = nd.gaussian_filter1d(ruta[l][receso[l][2]:].astype(float), 2, axis=0, mode='nearest'); mas = {}
+        for c in nuevas:
+            if c.startswith('celda') and c.endswith(k) and nuevas[c].any(): y = ifac.NOMBRES[c.split('_')[1]]; mas[y] = mas.get(y, False) | nuevas[c]
+        r = via.leer(fino, q, esp, mas, l, craneo['R'] if craneo else np.eye(3))
+        if 'i' in r: j = r.pop('i'); t = q[min(j + 2, len(q) - 1)] - q[max(j - 2, 0)]; r['punto'], r['eje'] = q[j], t / max(np.linalg.norm(t), 1e-6)
+        for x in r['sin_aire']: x['punto'] = q[x.pop('i')]
+        info['via'][k] = r
 
     # ---------- Vasos ----------
     g = nd.gaussian_filter(v, .7); lejos = nd.distance_transform_edt(g > -250) * esp
@@ -310,13 +318,20 @@ def guardar(forma, esp, a_lps, E, lineas, avisos, info):
     rec = {}
     for k in ('izq', 'der'):
         d = info.get('drenaje_' + k)
+        r = info.get('via', {}).get(k)
+        if d and r:
+            for x in [r] + r['sin_aire']:
+                if 'punto' in x: x['punto'] = lps(np.array([x['punto']], float))[0].round(2).tolist()
+            if 'eje' in r: x = a_lps[:3, :3] @ r['eje']; r['eje'] = (x / np.linalg.norm(x)).round(4).tolist()
+            d['via'] = r
         if d: d['estrecho_lps'] = lps(np.array([d.pop('estrecho')], float))[0].round(2).tolist(); rec[k] = dict(puntos=lps(lineas['drenaje_' + k]).round(2).tolist(), **d)
     o = nd.find_objects((G > 0).astype(int))[0]; g = G[o]; M = a_lps.copy(); M[:3, 3] = lps(np.array([[s.start for s in o]], float))[0]
     med = info.get('medidas') or {}; pto = lambda p: lps(np.array([p], float))[0].round(2).tolist()
     def a_lps_todo(o):
         if isinstance(o, dict): return {k: a_lps_todo(x) for k, x in o.items()}
         return [a_lps_todo(x) for x in o] if isinstance(o, list) else pto(o) if isinstance(o, np.ndarray) else o
-    if 'normal' in med: n = a_lps[:3, :3] @ np.array(med['normal']); med['normal'] = (n / np.linalg.norm(n)).round(4).tolist()
+    for x in ('normal', 'lateral'):
+        if x in med: n = a_lps[:3, :3] @ np.array(med[x]); med[x] = (n / np.linalg.norm(n)).round(4).tolist()
     cab = dict(version=1, medidas=a_lps_todo(med), estructuras=estr, drenaje=rec, celdas=info.get('celdas_receso', []), lamela_basal=info.get('lamela_basal', {}), avisos=avisos,
                etiquetas=dict(dims=list(g.shape), matriz=M[:3].ravel().tolist(), datos=meter(np.asfortranarray(g).ravel('F'))))
     j = json.dumps(cab, ensure_ascii=False).encode(); j += b' ' * (-(8 + len(j)) % 4)
