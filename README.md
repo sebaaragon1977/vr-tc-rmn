@@ -45,6 +45,19 @@ También se puede hacer sin navegador, con Python 3.10 o más nuevo:
 - **Arterias etmoidales:** se buscan cerca de su posición habitual (16 y 5 mm por delante del conducto óptico). La posterior rara vez se distingue. La dehiscencia solo se evalúa con cortes de 1 mm o menos y la arteria bien visible.
 - **Lund-Mackay:** 0 menos de 10 % ocupado, 2 más de 93 %, 1 en el medio. Si el maxilar no tiene aire, el complejo osteomeatal se da por bloqueado. Probado con TC normales y con senos ocupados de forma simulada, no con poliposis reales.
 
+## Marcar un tumor
+
+`tumor.js` (panel), `tumor-trabajador.js` (Pyodide), `segmentacion/tumor.py` (cálculo) y `tumor-dx.js` (diagnósticos diferenciales). Se toca la lesión sobre la cara de corte y se segmenta; con más puntos adentro o afuera se corrige. Solo TC y solo en computadora. El archivo guardado lleva el tumor y el informe, y se abre en el casco.
+
+- **Límites:** densidad alrededor del punto (con tolerancia regulable), aire, grasa y hueso, incluidas las láminas finas. No pasa por huecos menores al elegido. Donde la densidad no alcanza, compara con el otro lado de la cara: el tejido que se repite en espejo se toma como normal.
+- **Hueso:** pared que falta por zona, expansión con cáscara ósea, hueso engrosado (posible inserción de un papiloma invertido) y láminas conservadas adentro de la lesión.
+- **Vecinos:** órbita, cerebro, nervio óptico, carótida (trayecto estimado) y fosa pterigopalatina. Necesita la segmentación previa de los senos.
+- **Diagnósticos:** reglas a favor y en contra de cada uno, con su fuente. No son probabilidades. La densidad solo cuenta en TC sin contraste, y no en cone beam.
+
+Límites: se probó solo con lesiones simuladas sobre la TC de muestra (cortes de 2,5 mm), donde coincidió con la lesión real entre 0,85 y 0,96 (índice de Dice). La excepción es una lesión olfatoria con extensión intracraneal (0,61 con un punto, 0,68 con dos): en la TC tiene la misma densidad que el cerebro y esa parte no se sigue. Los umbrales se ajustaron con esos mismos casos, así que el resultado en pacientes puede ser peor. Una TC sin contraste no separa bien tumor de secreción retenida. No reemplaza la resonancia ni la biopsia.
+
+Fuentes: [Lee 2007](https://pubmed.ncbi.nlm.nih.gov/17416809/), [Sham 2008](https://doi.org/10.2500/ajr.2008.22.3142), [Kawaguchi 2017](https://doi.org/10.3390/jcm6120116), [Lloyd 2000](https://doi.org/10.1258/0022215001906642), [Gomes 2020](https://doi.org/10.1016/j.otorri.2018.11.002), [Lee 2020](https://doi.org/10.1016/j.oooo.2019.08.008), [consenso 2025](https://doi.org/10.3389/fonc.2025.1626584), [Öztürk Taşkıran 2026](https://doi.org/10.3390/tomography12100151).
+
 ## Datos de muestra
 CT-MR Brain y CBCT-MR Head de [3D Slicer](https://github.com/Slicer/Slicer/blob/main/Modules/Scripted/SampleData/SampleData.py), donados por las personas estudiadas para uso sin restricciones. La segmentación de la TC de cabeza se generó con `segmentar.py`. Fueron remuestreados y convertidos a 8 bits.
 

@@ -32,6 +32,7 @@ export function iniciarBoton(A, { $, cargarSeg, movil }) {
   addEventListener('beforeunload', e => { if (trabajo) e.preventDefault(); });
   A.segmentar = segmentar;
   return {
+    guardable(b) { propia = b; $('bGuardarSeg').hidden = false; }, ocupado: () => !!trabajo,
     // estudio nuevo: corta lo que esté en curso y guarda los datos sin procesar
     estudio(b) { parar(); propia = null; $('bGuardarSeg').hidden = true; A.crudo = b?.modalidad === 'CT' && !movil ? b : null; if (movil) nota.textContent = 'Segmentá en la computadora, guardá el archivo y abrilo acá junto con el estudio.'; },
     pintar() { const b = $('bSegmentar'); b.disabled = !A.crudo || !!trabajo; b.textContent = trabajo ? 'Segmentando' : A.seg.grupos.length ? 'Volver a segmentar' : 'Segmentar y buscar el drenaje frontal'; }

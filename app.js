@@ -7,6 +7,7 @@ import { Segmentos, leerSeg } from './segmentos.js';
 import { armarMedidas } from './medidas.js';
 import { iniciarBoton } from './botonseg.js';
 import { iniciarCirugia } from './cirugia.js';
+import { iniciarTumor } from './tumor.js';
 import { iniciarXR } from './xr.js';
 
 const $ = i => document.getElementById(i), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -158,10 +159,11 @@ function armarGrupos() {
 }
 async function cargarSeg(blob, propia) {
   const s = await leerSeg(blob); if (!seg.coincide(s)) throw new Error('Esa segmentación no corresponde a este estudio.');
-  seg.poner(s); A.cirugia.poner(s); Object.assign(A.ver, { opaco: .3, piel: 0 }); armarGrupos(); A.pintar(); if (propia) estado('');
+  seg.poner(s); A.cirugia.poner(s); Object.assign(A.ver, { opaco: .3, piel: 0 }); A.tumor.poner(s); armarGrupos(); A.pintar(); if (propia) estado('');
 }
 iniciarCirugia(A, $('cirugia'));
 const boton = iniciarBoton(A, { $, cargarSeg, movil: MOVIL });
+iniciarTumor(A, $('tumor'), { cargarSeg, boton, ir: irAlCorte, movil: MOVIL });
 function armarEjes() {
   // nombra cada eje de la textura según la dirección del paciente
   const NOM = [['Derecha', 'Izquierda'], ['Abajo', 'Arriba'], ['Atrás', 'Adelante']]; $('ejes').replaceChildren();
@@ -203,7 +205,7 @@ async function abrir(e, archivos) {
     if (archivos) estado('Abriendo los archivos');
     const bruto = archivos ? await leerDicom(archivos, { max: MAX, avance: estado }) : await bajar(e);
     const crudo = { ...bruto }; const p = await prepararVolumen(bruto, { max: MAX, avance: estado }); estado('Subiendo a la placa de video');
-    boton.estudio(null); seg.quitar(); A.cirugia.quitar(); A.ver.opaco = 1; vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p); boton.estudio(crudo);
+    boton.estudio(null); seg.quitar(); A.cirugia.quitar(); A.tumor.quitar(); A.ver.opaco = 1; vol.poner(p); p.rg = p.bloques = null; A.estudio = p; cargarObrero(p); boton.estudio(crudo);
     if (archivos) A.estudios = [...A.estudios.filter(x => x.id !== 'propio')];
     const ct = p.modalidad === 'CT', w = p.hi - p.lo; Object.assign(A.ver, { hueso: true, piel: ct ? 1 : 2, aire: false, corte: true, huesoHU: 300 }, ct ? { centro: 300, ancho: 2000 } : { centro: Math.round(p.lo + w * .3), ancho: Math.round(w * .6) });
     for (const [i, a, b] of ct ? [['centro', -600, 1200], ['ancho', 100, 3200]] : [['centro', Math.round(p.lo), Math.round(p.hi)], ['ancho', Math.max(1, Math.round(w * .05)), Math.round(w * 1.5)]]) Object.assign($(i), { min: a, max: b, step: ct ? 10 : Math.max(1, Math.round(w / 200)) });
@@ -237,7 +239,8 @@ if (!MOVIL) {
   let baja = null;                                                           // un clic sin arrastrar abre la celda, si está prendido "Abrir tocando"
   renderer.domElement.addEventListener('pointerdown', e => { baja = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', e => {
-    if (!A.cirugia.tocar || !baja || Math.hypot(e.clientX - baja[0], e.clientY - baja[1]) > 4) return; const r = renderer.domElement.getBoundingClientRect(); lugar.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); rayo.setFromCamera(lugar, camera);
+    if (!(A.cirugia.tocar || A.tumor.modo) || !baja || Math.hypot(e.clientX - baja[0], e.clientY - baja[1]) > 4) return; const r = renderer.domElement.getBoundingClientRect(); lugar.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); rayo.setFromCamera(lugar, camera);
+    if (A.tumor.modo) return estado(A.tumor.marcar(rayo) || '');
     const m = seg.tocada(rayo); if (m && A.cirugia.alternar(m.name)) estado(''); else estado('Ahí no hay una celda del receso para abrir.'); });
   renderer.domElement.addEventListener('pointermove', e => { clearTimeout(espera); espera = setTimeout(mirar, 60, e); }); renderer.domElement.addEventListener('pointerleave', () => { clearTimeout(espera); eti.hidden = true; });
 }

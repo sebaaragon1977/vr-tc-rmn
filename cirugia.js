@@ -10,13 +10,13 @@ export function iniciarCirugia(A, caja) {
   cir.quitar = () => { obrero?.terminate(); obrero = null; cab = null; espera.clear(); cir.lados = {}; cir.tocar = false; caja.hidden = true; caja.replaceChildren(); };
   cir.poner = s => {
     cir.quitar(); if (!s) return; caja.hidden = false; caja.append(el('h3', 'Cirugía virtual'));
-    if (!s.cirugia || !Object.keys(s.cirugia).length) { caja.append(el('p', s.cirugia ? 'No se pudo calcular el drenaje de ningún lado, así que no hay cirugía virtual para este estudio.' : 'Esta segmentación es de una versión anterior. Volvé a segmentar para usar la cirugía virtual.', 'nota')); return; }
+    if (!s.cirugia || !Object.keys(s.cirugia).length) { caja.append(el('p', s.cirugia ? 'No se pudo calcular el drenaje de ningún lado, así que no hay cirugía virtual para este estudio.' : s.tumor && !s.previo ? 'Tocá Volver a segmentar para usar la cirugía virtual.' : 'Esta segmentación es de una versión anterior. Volvé a segmentar para usar la cirugía virtual.', 'nota')); return; }
     cab = s; obrero = new Worker(new URL('./cirugia-calculo.js', import.meta.url));
     obrero.onmessage = ({ data: d }) => { const e = espera.get(d.id); espera.delete(d.id); if (e) d.error ? e.mal(new Error(d.error)) : e.ok(d); };
     obrero.onerror = e => { console.error(e); for (const x of espera.values()) x.mal(new Error('falló el cálculo')); espera.clear(); };
-    const { dims: [GX, GY, GZ], datos } = s.etiquetas, G = new Uint8Array(s.datos, s.base + datos[0], datos[1]), bloques = {};
+    const { dims: [GX, GY, GZ], datos } = (s.previo || s).etiquetas, G = new Uint8Array(s.datos, s.base + datos[0], datos[1]), bloques = {};
     for (const [k, c] of Object.entries(s.cirugia)) {
-      const [X, Y, Z] = c.dims, E = new Uint8Array(X * Y * Z), a = c.desde;
+      const [X, Y, Z] = c.dims, E = new Uint8Array(X * Y * Z), a = s.previo ? s.previo.desde[k] : c.desde;   // si hay un tumor marcado, usa las etiquetas de antes
       for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) { const p = x + a[0], q = y + a[1], r = z + a[2]; if (p >= 0 && q >= 0 && r >= 0 && p < GX && q < GY && r < GZ) E[x + X * (y + Y * z)] = G[p + GX * (q + GY * r)]; }
       bloques[k] = { D: c.dims, H: new Uint8Array(s.datos, s.base + c.datos[0], c.datos[1]).slice(), E, esp: s.esp, inicio: c.inicio, salida: c.salida, fin: c.fin };
       const del = r => s.estructuras.filter(e => e.clave.endsWith('_' + k) && r.test(e.clave));
@@ -29,7 +29,7 @@ export function iniciarCirugia(A, caja) {
   async function operar(k) {
     const L = cir.lados[k], de = cab, ids = L.celdas.filter(e => L.abiertas.has(e.clave)).map(e => e.id), t = L.turno = ++turno; L.calculando = true; A.pintar();
     try {
-      const { r } = await pedir({ lado: k, ids, luz: L.luz }); if (cab !== de || L.turno !== t) return; L.calculando = false; L.error = !r; if (!r) return A.pintar(); if (!ids.length) L.antes = r; L.ahora = r;
+      const { r } = await pedir({ lado: k, ids, luz: L.luz }); if (cab !== de) return; if (!ids.length && r) L.antes = r; if (L.turno !== t) return; L.calculando = false; L.error = !r; if (!r) return A.pintar(); if (!ids.length) L.antes = r; L.ahora = r;
       if (ids.length) seg.vias[k] = { puntos: r.puntos.map(p => lps(k, p)), antes: L.original.puntos, dudoso: r.sin, mm: r.mm, punto: r.punto && lps(k, r.punto), eje: r.eje && (o => { const v = lps(k, r.eje).map((x, i) => x - o[i]), n = Math.hypot(...v); return v.map(x => x / n); })(lps(k, [0, 0, 0])) };
       else seg.vias[k] = { ...L.original };
       const huecos = [], [GX, GY, GZ] = cab.etiquetas.dims, ab = new Set();

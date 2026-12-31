@@ -41,7 +41,7 @@ void main() {
 }`;
 const AIRE = { has: c => /^(maxilar|etmoides|esfenoides|frontal|drenaje|celda)/.test(c) };   // se ven translúcidas
 export const CAMINO = 'Recorrido del drenaje', ESTRECHO = 'Punto más estrecho';
-const CON_CARTEL = /^(celda|basal|etmoides_(ant|post)|esfenoides|frontal|optico|carotida|etmant|etmpost|maxilar)/;
+const CON_CARTEL = /^(tumor$|tumor_hiper|tumor_erosion|celda|basal|etmoides_(ant|post)|esfenoides|frontal|optico|carotida|etmant|etmpost|maxilar)/;
 function cartel(texto, color) {                                           // cartel con el nombre, siempre de frente; el tamaño está en mm
   const l = document.createElement('canvas'), g = l.getContext('2d'), F = '600 44px system-ui, sans-serif'; g.font = F; l.width = Math.ceil(g.measureText(texto).width) + 76; l.height = 68;
   g.font = F; g.fillStyle = 'rgba(16,30,34,.86)'; g.beginPath(); g.roundRect(0, 0, l.width, 68, 16); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(30, 34, 12, 0, 7); g.fill(); g.fillStyle = '#eef5f4'; g.textBaseline = 'middle'; g.fillText(texto, 56, 36);
@@ -115,7 +115,7 @@ export class Segmentos {
     for (const e of s.estructuras) {
       const q = new Uint16Array(s.datos, s.base + e.v[0], e.v[1]), P = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const a = i % 3; P[i] = e.lo[a] + q[i] / 65535 * (e.hi[a] - e.lo[a]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(s.datos, s.base + e.c[0], e.c[1]), 1)); g.computeVertexNormals();
-      const aire = AIRE.has(e.clave.replace(/(_vel)?_(izq|der)$/, '')), color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : 1)); m.renderOrder = aire ? 8 : 1; m.name = e.clave; m.userData.nombre = `${e.nombre}, ${String(e.volumen_ml).replace('.', ',')} ml`; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
+      const aire = AIRE.has(e.clave.replace(/(_vel)?_(izq|der)$/, '')), tum = e.clave === 'tumor', color = parseInt(e.color, 16), m = new THREE.Mesh(g, this.material(color, aire ? .3 : tum ? .55 : 1)); m.renderOrder = aire ? 8 : tum ? 7 : 1; m.name = e.clave; m.userData.nombre = `${e.nombre}, ${String(e.volumen_ml).replace('.', ',')} ml`; this.raiz.add(m); if (aire) { m.userData.tenue = e.clave.startsWith('drenaje'); this.aire.push(m); }
       const k = G(e.grupo, '#' + e.color, e.confianza); k.mallas.push(m); k.ids.push(e.id); if (e.confianza === 'estimada') k.estimada = true;
       u.uPal.value[e.id].set((color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255, 1);
     }
